@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-04
+
+- **Lịch quay · drawer mở lại:** drawer tạo/xem/sửa tách thành component mount mỗi lần mở — fix nút “Thêm buổi quay” bấm lần 2 không mở (trạng thái đóng của `useOverlayClose` không reset).
+- **Lịch quay · bảng:** bấm bất kỳ ô nào của dòng (hoặc Enter/Space khi focus dòng) mở drawer chi tiết; link “Mở clip” không mở drawer.
+
+## 2026-12-03
+
+- **Lịch quay:** route `/shoot-schedule` (mục Vận hành, sidebar + `/menu`). Nav key `shootSchedule` + ma trận (mặc định Boss/Quản lý/Marketing) + path MA theo quyền nav. Tab **Lịch quay lớp**, **Dạng lịch** (lưới tháng, dùng chung bộ lọc).
+- **Lịch quay · CRUD:** Dexie v11 bảng `shootSchedules` (seed một lần từ Excel). Thêm / sửa / xóa buổi, đổi trạng thái nhanh; thêm trạng thái `planned` (đã xếp lịch). Bỏ tab chụp profile. Chế độ MA: chỉ xem.
+
 ## 2026-11-09
 
 - **MA · Course detail by code:** BE `courses.code` + `GET …/by-code/{code}`; FE `/courses/view/?code=` (static export, hết 404 id số). Demo vẫn `/courses/[id]`.

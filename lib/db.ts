@@ -29,6 +29,7 @@ import type {
   TeacherAbsence,
   User,
 } from "@/types";
+import type { ClassShoot } from "@/lib/shoot-schedule-data";
 import {
   dbNameForVertical,
   getStoredVertical,
@@ -63,6 +64,7 @@ export class DolphinCrmDB extends Dexie {
   roleAccess!: EntityTable<RoleAccess, "id">;
   socialPosts!: EntityTable<SocialPost, "id">;
   linkEvents!: EntityTable<LinkEvent, "id">;
+  shootSchedules!: EntityTable<ClassShoot, "id">;
   meta!: EntityTable<Meta, "key">;
 
   constructor(name: string) {
@@ -146,6 +148,9 @@ export class DolphinCrmDB extends Dexie {
       socialPosts: "id, slug, channel, status, createdDay",
       linkEvents: "id, postId, slug, kind, day",
       leads: "id, stage, day, postId, linkSlug",
+    });
+    this.version(11).stores({
+      shootSchedules: "id, month, date, status",
     });
   }
 }

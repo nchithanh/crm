@@ -3,6 +3,7 @@ import {
   BookOpen,
   CalendarDays,
   CircleHelp,
+  Clapperboard,
   ClipboardCheck,
   DoorOpen,
   GraduationCap,
@@ -51,6 +52,7 @@ export type NavItemKey =
   | "holds"
   | "tasks"
   | "bookings"
+  | "shootSchedule"
   | "ai"
   | "guide"
   | "access";
@@ -106,6 +108,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/holds", key: "holds", icon: PauseCircle },
       { href: "/tasks", key: "tasks", icon: ListTodo },
       { href: "/room-bookings", key: "bookings", icon: DoorOpen },
+      { href: "/shoot-schedule", key: "shootSchedule", icon: Clapperboard },
     ],
   },
 ];
