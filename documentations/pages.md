@@ -32,6 +32,7 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/tasks` | Tác vụ — demo Dexie; **MA** → API (`ma-tasks-api.md`). Drawer tab hoạt động: Tất cả / Comment / Lịch sử. Ảnh mô tả/comment: thumbnail bấm mở lightbox |
 | `/staff` | **MA boss only** — quản lý TK (tạo/sửa/đổi MK/khóa/chi nhánh/share) (`ma-staff.md`) |
 | `/room-bookings` · `/dolphin-ai` | Đặt phòng · Dolphin AI |
+| `/shoot-schedule` | Quản lý lịch quay (Vận hành). Dữ liệu Dexie `shootSchedules` (seed một lần từ `LỊCH QUAY.xlsx` qua `lib/shoot-schedule-data.ts` + `lib/shoot-schedule-store.ts`, meta `shootSchedule:seed:v1`). Tab **Lịch quay lớp** (tháng 09–12, KPI, lọc cơ sở/trạng thái/tìm, bảng) · **Dạng lịch** (lưới tháng T2–CN năm 2026; chưa xếp ngày nằm trên lưới). Drawer: xem chi tiết, đổi nhanh trạng thái (đã quay / hủy / chưa xếp), sửa, xóa (bấm 2 lần). Thêm mới bằng nút **Thêm buổi quay**. Trạng thái `planned` = đã xếp ngày, chưa quay. Quyền sửa: Boss / Quản lý / Marketing; MA mode chỉ xem. Nav key `shootSchedule`; mặc định Boss/Quản lý/Marketing |
 | `/guide` | Hướng dẫn sử dụng — Course / Class / SKU / Subscription / flow. Menu Hệ thống |
 | `/settings/access` | Ma trận phân quyền: **Tác vụ** (phạm vi xem + hành động) · Menu · Tab. Chỉ **Boss** sửa; role khác xem nếu được cấp menu. **MA** cũng vào được path này |
 | `/menu` | Menu mobile — lưới nav theo quyền |

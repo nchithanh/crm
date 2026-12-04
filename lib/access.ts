@@ -37,6 +37,11 @@ function isMaCoursesPath(pathname: string) {
   return path === "/courses" || path.startsWith("/courses/");
 }
 
+function isMaShootPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/shoot-schedule" || path.startsWith("/shoot-schedule/");
+}
+
 /** Path MA được phép theo role. */
 export function isMaAllowedPath(pathname: string, role?: Role) {
   if (isMaTasksPath(pathname)) return true;
@@ -49,6 +54,7 @@ export function isMaAllowedPath(pathname: string, role?: Role) {
     if (role === "boss") return true;
     return useAccessStore.getState().hasNav(role, "courses");
   }
+  if (isMaShootPath(pathname)) return useAccessStore.getState().hasNav(role, "shootSchedule");
   return false;
 }
 
@@ -166,6 +172,11 @@ export function canManagePaymentAccounts(role: Role | undefined) {
   return role === "boss" || role === "owner";
 }
 
+/** Thêm / sửa / xóa lịch quay — không áp dụng chế độ MA (xem `isMaStudioMode` ở trang). */
+export function canManageShootSchedule(role: Role | undefined) {
+  return role === "boss" || role === "owner" || role === "marketing";
+}
+
 export function canManagePromotions(role: Role | undefined) {
   return role === "boss" || role === "owner" || role === "marketing";
 }
@@ -200,6 +211,7 @@ export function pathToNavKey(pathname: string): AccessNavKey | null {
   if (path === "/holds" || path.startsWith("/holds/") || path === "/bao-luu") return "holds";
   if (path === "/tasks" || path.startsWith("/tasks/") || path === "/tac-vu") return "tasks";
   if (path === "/room-bookings" || path.startsWith("/room-bookings/") || path === "/dat-phong") return "bookings";
+  if (path === "/shoot-schedule" || path.startsWith("/shoot-schedule/")) return "shootSchedule";
   if (path === "/dolphin-ai" || path.startsWith("/dolphin-ai/") || path === "/ai") return "ai";
   if (path === "/guide" || path.startsWith("/guide/")) return "guide";
   if (path === "/settings/access" || path.startsWith("/settings/access/")) return "access";

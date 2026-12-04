@@ -76,6 +76,7 @@ export default function MenuPage() {
   if (maMode) {
     const taskItem = groups.flatMap((g) => g.items).find((i) => i.href === "/tasks")
       ?? NAV_GROUPS.flatMap((g) => g.items).find((i) => i.href === "/tasks");
+    const shootItem = groups.flatMap((g) => g.items).find((i) => i.href === "/shoot-schedule");
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
         {user ? (
@@ -100,11 +101,12 @@ export default function MenuPage() {
             </span>
           </button>
         ) : null}
-        {taskItem || canSeeNavHref(user?.role, NAV_MA_STAFF.href) ? (
+        {taskItem || shootItem || canSeeNavHref(user?.role, NAV_MA_STAFF.href) ? (
           <section className="crm-card-elev p-4" aria-label={t.nav.tasks}>
             <h2 className="crm-section-title">{t.nav.menu}</h2>
             <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-5">
               {taskItem ? <Tile item={taskItem} badge={navBadges[taskItem.href]} /> : null}
+              {shootItem ? <Tile item={shootItem} /> : null}
               {canSeeNavHref(user?.role, NAV_MA_STAFF.href) ? (
                 <Tile item={NAV_MA_STAFF} badge={navBadges[NAV_MA_STAFF.href]} />
               ) : null}
