@@ -1,0 +1,31 @@
+---
+description: CRM FE — đọc documentations/context trước khi làm; mọi thay đổi phải cập nhật docs cùng task.
+alwaysApply: true
+---
+
+# Docs-first — Dolphin CRM FE
+
+## Trước khi làm
+
+1. `AGENTS.md`
+2. `documentations/` — `overview.md` · `pages.md` · `data.md` (và file `ma-*.md` nếu đụng MA API)
+3. `context/` — product / domain / flows / architecture / constraints / design-language / access
+4. Luật API / RBAC / trừ buổi / bảo lưu / tài chính → backend `../backend/context/crm/{feature}.md`
+
+Cấm bắt đầu sửa UI/API adapter chỉ từ trí nhớ chat hoặc Dexie demo.
+
+## Cùng task
+
+Đổi route, copy hành vi, nav, MA wiring, design token → cập nhật **đúng** file docs/context trong **cùng task** (+ `documentations/changelog.md` nếu không trivial).
+
+## SoT
+
+| Chủ đề | Nơi |
+| --- | --- |
+| Màn hình / route | `documentations/pages.md` |
+| MA vs demo data | `documentations/data.md` |
+| Nghiệp vụ xương sống | `context/domain.md` · `context/flows.md` |
+| Visual | `context/design-language.md` |
+| Backend truth | `products/saas/backend/context/crm/` |
+
+Không dùng `dolphin_edu` / marketing `documentations/` làm spec app này.

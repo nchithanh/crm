@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import { Card } from "@/components/ui";
 import {
   DateRangeFilter,
@@ -13,7 +12,7 @@ import {
 import { canSeeMoney } from "@/lib/access";
 import { periodSnapshot, revenueByCourse, revenueByMethod } from "@/lib/finance/metrics";
 import { dateWindow, dayInWindow } from "@/lib/finance/range";
-import { db } from "@/lib/db";
+import { useFinanceData } from "@/lib/finance/use-finance-data";
 import { debtRemaining } from "@/lib/metrics";
 import { useI18n } from "@/lib/i18n";
 import { formatVnd } from "@/lib/utils";
@@ -23,11 +22,7 @@ import { useStudioBranch } from "@/stores/branch-store";
 export default function FinanceRevenuePage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const payments = useLiveQuery(() => db.payments.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const installments = useLiveQuery(() => db.installments.toArray(), []) ?? [];
+  const { payments, installments, students, courses, branches } = useFinanceData();
   const { branchId } = useStudioBranch();
   const branch = branchId === "all" ? null : branchId;
   const range = useRangeState("month");

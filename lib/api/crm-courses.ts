@@ -202,7 +202,7 @@ export async function fetchMaCourseClasses(courseId: string): Promise<StudioClas
 
 export async function apiGenerateCourseClasses(
   courseId: string,
-  sessions: { day: string; start: string; end: string }[],
+  sessions: { day: string; start: string; end: string; room_id?: number; teacher_id?: number }[],
 ): Promise<{ course: MaCourse; classes: StudioClass[] }> {
   const res = await crmFetch<{
     data: { course: ApiCourse; classes: ApiClass[] };

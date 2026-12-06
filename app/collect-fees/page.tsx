@@ -8,7 +8,8 @@ import { Button, Card, ctaGhost, inputClass } from "@/components/ui";
 import { TransferQr } from "@/components/finance/transfer-qr";
 import { PromotionPicker } from "@/components/promotion-picker";
 import { applyPromotionToInstallment, payReceivable } from "@/lib/actions";
-import { canSeeMoney } from "@/lib/access";
+import { MaCollectFeesView } from "@/components/ma-collect-fees-view";
+import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { usePageQuery } from "@/lib/page-query";
@@ -28,6 +29,11 @@ function toPayMethod(m: CollectUiMethod): PayMethod {
 }
 
 export default function FinanceCollectPage() {
+  if (isMaStudioMode()) return <MaCollectFeesView />;
+  return <DemoFinanceCollectPage />;
+}
+
+function DemoFinanceCollectPage() {
   const { t } = useI18n();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;

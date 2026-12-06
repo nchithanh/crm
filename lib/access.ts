@@ -42,6 +42,47 @@ function isMaShootPath(pathname: string) {
   return path === "/shoot-schedule" || path.startsWith("/shoot-schedule/");
 }
 
+function isMaRoomsPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/rooms" || path.startsWith("/rooms/");
+}
+
+function isMaTeachersPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/teachers" || path.startsWith("/teachers/");
+}
+
+function isMaClassesPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/classes" || path.startsWith("/classes/");
+}
+
+function isMaSubscriptionsPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/subscriptions" || path.startsWith("/subscriptions/");
+}
+
+function isMaStudentsPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/students" || path.startsWith("/students/");
+}
+
+function isMaMidEnrollPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/mid-course-enroll" || path.startsWith("/mid-course-enroll/");
+}
+
+function isMaFinancePath(pathname: string): AccessNavKey | null {
+  const path = normalizePath(pathname);
+  if (path === "/finance" || path.startsWith("/finance/")) return "financeOverview";
+  if (path === "/collect-fees" || path.startsWith("/collect-fees/")) return "collect";
+  if (path === "/receivables" || path.startsWith("/receivables/") || path === "/cong-no") return "debts";
+  if (path === "/revenue" || path.startsWith("/revenue/") || path === "/doanh-thu") return "revenue";
+  if (path === "/collections" || path.startsWith("/collections/")) return "ledger";
+  if (path === "/payment-accounts" || path.startsWith("/payment-accounts/")) return "payAccounts";
+  return null;
+}
+
 /** Path MA được phép theo role. */
 export function isMaAllowedPath(pathname: string, role?: Role) {
   if (isMaTasksPath(pathname)) return true;
@@ -55,7 +96,70 @@ export function isMaAllowedPath(pathname: string, role?: Role) {
     return useAccessStore.getState().hasNav(role, "courses");
   }
   if (isMaShootPath(pathname)) return useAccessStore.getState().hasNav(role, "shootSchedule");
+  if (isMaRoomsPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "rooms");
+  }
+  if (isMaTeachersPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "teachers");
+  }
+  if (isMaClassesPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "classes");
+  }
+  if (isMaSubscriptionsPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "packages");
+  }
+  if (isMaStudentsPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "students");
+  }
+  if (isMaMidEnrollPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "midEnroll");
+  }
+  const financeKey = isMaFinancePath(pathname);
+  if (financeKey) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, financeKey);
+  }
+  const opsKey = isMaOpsPath(pathname);
+  if (opsKey) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, opsKey);
+  }
   return false;
+}
+
+/** Vận hành MA: điểm danh tay, bảo lưu, đặt phòng (QR điểm danh chưa mở trong MA). */
+function isMaOpsPath(pathname: string): AccessNavKey | null {
+  const path = normalizePath(pathname);
+  if (path === "/attendance" || path.startsWith("/attendance/") || path === "/diem-danh") return "attend";
+  if (path === "/holds" || path.startsWith("/holds/") || path === "/bao-luu") return "holds";
+  if (path === "/room-bookings" || path.startsWith("/room-bookings/") || path === "/dat-phong") return "bookings";
+  return null;
+}
+
+/** Xin bảo lưu (tạo phiếu) — khớp backend HoldService. */
+export function canRequestHold(role: Role | undefined) {
+  return role === "boss" || role === "owner" || role === "reception";
+}
+
+/** Đặt phòng thuê — khớp backend RoomBookingService. */
+export function canBookRoom(role: Role | undefined) {
+  return role === "boss" || role === "owner" || role === "reception";
+}
+
+/** Tạo / tắt bán SKU (gói bán). */
+export function canManageSku(role: Role | undefined) {
+  return role === "boss" || role === "owner";
+}
+
+/** Bán gói cho học viên và hủy subscription. */
+export function canSellSubscription(role: Role | undefined) {
+  return role === "boss" || role === "owner" || role === "reception";
 }
 
 export function canSeeContact(role: Role | undefined) {
@@ -63,7 +167,7 @@ export function canSeeContact(role: Role | undefined) {
 }
 
 export function canSeeMoney(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return role === "boss" || role === "owner" || role === "reception" || role === "accountant";
 }
 
 export function canApproveHold(role: Role | undefined) {
@@ -75,7 +179,7 @@ export function canEditSchedule(role: Role | undefined) {
 }
 
 export function canCollect(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return role === "boss" || role === "owner" || role === "reception" || role === "accountant";
 }
 
 export function canManageCatalog(role: Role | undefined) {
@@ -173,10 +277,6 @@ export function canManagePaymentAccounts(role: Role | undefined) {
 }
 
 /** Thêm / sửa / xóa lịch quay — không áp dụng chế độ MA (xem `isMaStudioMode` ở trang). */
-export function canManageShootSchedule(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "marketing";
-}
-
 export function canManagePromotions(role: Role | undefined) {
   return role === "boss" || role === "owner" || role === "marketing";
 }

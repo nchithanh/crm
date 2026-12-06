@@ -4,12 +4,14 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { RoomCalendar } from "@/components/room-calendar";
 import { Button, Card, Field, inputClass } from "@/components/ui";
-import { canManageCatalog, canSeeTab } from "@/lib/access";
-import { tabKeyFor } from "@/lib/tabs";
+import { canManageCatalog, canSeeTab, isMaStudioMode } from "@/lib/access";
 import { createRoom, updateRoom } from "@/lib/actions";
+import { apiCreateRoom, apiUpdateRoom } from "@/lib/api/crm-rooms";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
+import { tabKeyFor } from "@/lib/tabs";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
@@ -20,12 +22,20 @@ type Tab = "list" | "calendar";
 export default function RoomsPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
+  const maMode = isMaStudioMode();
   const canEdit = canManageCatalog(role);
   const { branchId } = useStudioBranch();
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const bookings = useLiveQuery(() => db.bookings.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
+  const maData = useMaCatalogData();
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]) ?? [];
+  const demoClasses = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const demoBookings = useLiveQuery(() => (maMode ? [] : db.bookings.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+
+  const rooms = maMode ? maData.rooms : demoRooms;
+  const classes = maMode ? maData.classes : demoClasses;
+  const bookings = maMode ? [] : demoBookings;
+  const branches = maMode ? maData.branches : demoBranches;
+
   const [tab, setTab] = useState<Tab>("calendar");
   const [creating, setCreating] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -86,7 +96,16 @@ export default function RoomsPage() {
 
       {activeTab === "list" ? (
         <>
-          {creating && canEdit ? <RoomForm branches={branches} onDone={() => setCreating(false)} /> : null}
+          {creating && canEdit ? (
+            <RoomForm
+              maMode={maMode}
+              branches={branches}
+              onDone={() => {
+                setCreating(false);
+                if (maMode) void maData.reload();
+              }}
+            />
+          ) : null}
           <div className="mt-4 grid gap-3 md:grid-cols-3">
             {scoped.map((r) => {
               const used = classes.filter((c) => c.roomId === r.id && c.status !== "cancelled").length;
@@ -114,7 +133,17 @@ export default function RoomsPage() {
                       </Button>
                     ) : null}
                   </div>
-                  {canEdit && editId === r.id ? <RoomForm room={r} branches={branches} onDone={() => setEditId(null)} /> : null}
+                  {canEdit && editId === r.id ? (
+                    <RoomForm
+                      maMode={maMode}
+                      room={r}
+                      branches={branches}
+                      onDone={() => {
+                        setEditId(null);
+                        if (maMode) void maData.reload();
+                      }}
+                    />
+                  ) : null}
                 </Card>
               );
             })}
@@ -127,10 +156,12 @@ export default function RoomsPage() {
 }
 
 function RoomForm({
+  maMode,
   room,
   branches,
   onDone,
 }: {
+  maMode: boolean;
   room?: Room;
   branches: { id: string; name: string }[];
   onDone: () => void;
@@ -142,8 +173,32 @@ function RoomForm({
   const [capacity, setCapacity] = useState(String(room?.capacity ?? 12));
   const [note, setNote] = useState(room?.note ?? "");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function save() {
+    if (busy) return;
+    if (maMode) {
+      if (!name.trim()) {
+        setError(t.catalog.needFields);
+        return;
+      }
+      setBusy(true);
+      setError("");
+      try {
+        if (room) {
+          await apiUpdateRoom({ id: room.id, name, floor, capacity: Number(capacity) || 0, note });
+        } else {
+          await apiCreateRoom({ name, branchId, floor, capacity: Number(capacity) || 0, note });
+        }
+        onDone();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.catalog.needFields);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const code = room
       ? await updateRoom({ id: room.id, name, floor, capacity: Number(capacity) || 0, note })
       : await createRoom({ name, branchId, floor, capacity: Number(capacity) || 0, note });
@@ -167,7 +222,7 @@ function RoomForm({
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={onDone}>{t.common.cancel}</Button>
-        <Button type="button" onClick={() => void save()}>{t.common.save}</Button>
+        <Button type="button" disabled={busy} onClick={() => void save()}>{t.common.save}</Button>
       </div>
     </div>
   );

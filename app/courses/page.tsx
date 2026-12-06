@@ -8,6 +8,7 @@ import { Badge, Button, inputClass } from "@/components/ui";
 import { canCourseAction, isMaStudioMode } from "@/lib/access";
 import { courseDetailHref } from "@/lib/course-href";
 import { fetchMaCourses, type MaCourse } from "@/lib/api/crm-courses";
+import { fetchMaRooms } from "@/lib/api/crm-rooms";
 import { fetchMaBranches, fetchMaStaff } from "@/lib/api/crm-tasks";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -43,6 +44,7 @@ export default function CoursesPage() {
   const [pageSize, setPageSize] = useState(20);
   const [maCourses, setMaCourses] = useState<MaCourse[]>([]);
   const [maTeachers, setMaTeachers] = useState<User[]>([]);
+  const [maRooms, setMaRooms] = useState<Room[]>([]);
   const [maBranches, setMaBranches] = useState<Branch[]>([]);
   const [maLoading, setMaLoading] = useState(maMode);
   const [maError, setMaError] = useState("");
@@ -53,13 +55,15 @@ export default function CoursesPage() {
     setMaLoading(true);
     setMaError("");
     try {
-      const [courses, staff, branches] = await Promise.all([
+      const [courses, staff, roomsList, branches] = await Promise.all([
         fetchMaCourses(),
         fetchMaStaff(),
+        fetchMaRooms(),
         fetchMaBranches(),
       ]);
       setMaCourses(courses);
       setMaTeachers(staff.filter((u) => u.role === "teacher" || u.role === "boss" || u.role === "owner"));
+      setMaRooms(roomsList);
       setMaBranches(
         branches.map((b) => ({
           id: b.id,
@@ -83,7 +87,7 @@ export default function CoursesPage() {
 
   const courses = maMode ? maCourses : dexieCourses;
   const users = maMode ? maTeachers : dexieUsers;
-  const rooms: Room[] = maMode ? [] : dexieRooms;
+  const rooms: Room[] = maMode ? maRooms : dexieRooms;
   const branches = maMode ? maBranches : dexieBranches;
 
   const rows = useMemo(() => {

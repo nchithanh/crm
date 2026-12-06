@@ -1,0 +1,10 @@
+---
+description: CRM FE — confirm before mutating; preview rồi đợi ok.
+alwaysApply: true
+---
+
+# Confirm before acting
+
+Trước mọi thao tác đổi state (sửa file, shell mutate, git): đưa preview ngắn → đợi user **`ok`** ở tin nhắn sau.
+
+Không cần `ok`: Q&A thuần / chỉ đọc file để soạn preview.

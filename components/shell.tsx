@@ -34,6 +34,7 @@ import {
   homePathForRole,
   isMaStudioMode,
 } from "@/lib/access";
+import { fetchMaBranches } from "@/lib/api/crm-tasks";
 import { db } from "@/lib/db";
 import { useMaAccessRefresh } from "@/lib/hooks/use-ma-access-refresh";
 import { ctaOutline, ctaPrimary } from "@/components/ui";
@@ -46,7 +47,7 @@ import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import { useChromeStore } from "@/stores/chrome-store";
-import type { Role } from "@/types";
+import type { Branch, Role } from "@/types";
 
 type MobileItem = {
   href: string;
@@ -156,12 +157,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const { branchId, setBranchId } = useStudioBranch();
   const maMode = isMaStudioMode();
-  const seeReport = !maMode && canSeeMoney(user?.role);
-  const canEnroll = !maMode && (user?.role === "boss" || user?.role === "owner" || user?.role === "reception");
-  const collect = !maMode && canCollect(user?.role);
+  const dexieBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const [maBranches, setMaBranches] = useState<Branch[]>([]);
+  useEffect(() => {
+    if (!maMode) return;
+    let alive = true;
+    void fetchMaBranches()
+      .then((rows) => {
+        if (alive) setMaBranches(rows);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [maMode]);
+  const branches = maMode ? maBranches : dexieBranches;
+  const { branchId, setBranchId } = useStudioBranch();
+  const seeReport = canSeeMoney(user?.role);
+  const canEnroll = user?.role === "boss" || user?.role === "owner" || user?.role === "reception";
+  const collect = canCollect(user?.role);
   const branchQuery = branchId !== "all" ? `?branch=${branchId}` : "";
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -199,7 +214,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [path, setNavHidden]);
 
   useEffect(() => {
-    if (maMode) return;
     function onKey(e: KeyboardEvent) {
       if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "k") return;
       e.preventDefault();
@@ -207,11 +221,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [maMode]);
+  }, []);
 
   /** Mobile: vuốt lên từ vùng đáy → mở Command Palette */
   useEffect(() => {
-    if (maMode || paletteOpen) return;
+    if (paletteOpen) return;
     let startY = 0;
     let startX = 0;
     let startT = 0;
@@ -251,7 +265,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchend", onEnd);
     };
-  }, [paletteOpen, maMode]);
+  }, [paletteOpen]);
 
   useEffect(() => {
     if (!user?.role) return;
@@ -423,27 +437,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           navHidden ? "max-lg:pt-0" : "max-lg:pt-[48px]",
         )}
       >
-        <header className={cn("z-30 hidden shrink-0 flex-wrap items-center gap-2 px-5 py-2.5 lg:flex", path === "/overview" ? "bg-[var(--card)]" : "bg-[var(--background)]")}>
-          {!maMode ? (
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent bg-[var(--search)] px-4 text-left text-sm text-[var(--muted)] hover:bg-[var(--brand-100)] lg:max-w-md"
-              aria-label={t.shell.search}
-            >
-              <Search size={16} className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{t.shell.search}</span>
-              <kbd className="shrink-0 rounded-lg border border-[var(--border)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
-                {t.shell.searchHint}
-              </kbd>
-            </button>
-          ) : (
-            <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--foreground)] lg:max-w-md">
-              {t.nav.tasks}
-            </p>
-          )}
+        <header className={cn("z-30 hidden shrink-0 items-center gap-2 overflow-visible px-5 py-2.5 pr-6 lg:flex", path === "/overview" ? "bg-[var(--card)]" : "bg-[var(--background)]")}>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent bg-[var(--search)] px-4 text-left text-sm text-[var(--muted)] hover:bg-[var(--brand-100)] lg:max-w-md"
+            aria-label={t.shell.search}
+          >
+            <Search size={16} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{t.shell.search}</span>
+            <kbd className="shrink-0 rounded-lg border border-[var(--border)] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-400">
+              {t.shell.searchHint}
+            </kbd>
+          </button>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
             <div
               role="group"
               aria-label={t.common.language}
@@ -532,19 +540,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           navHidden && "is-hidden",
         )}
       >
-        {!maMode ? (
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent bg-[var(--search)] px-3 text-left text-sm text-[var(--muted)]"
-            aria-label={t.shell.search}
-          >
-            <Search size={16} className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate">{t.shell.searchShort}</span>
-          </button>
-        ) : (
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--foreground)]">{t.nav.tasks}</p>
-        )}
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent bg-[var(--search)] px-3 text-left text-sm text-[var(--muted)]"
+          aria-label={t.shell.search}
+        >
+          <Search size={16} className="shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{t.shell.searchShort}</span>
+        </button>
         <div
           role="group"
           aria-label={t.common.language}
@@ -623,8 +627,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SupportIcon className="h-6 w-6" />
         </a>
       ) : null}
-      {/* FAB palette — ẩn khi MA (chỉ Tác vụ); mobile ẩn/hiện cùng bottom nav */}
-      {!maMode && !paletteOpen ? (
+      {/* FAB palette — mobile ẩn/hiện cùng bottom nav */}
+      {!paletteOpen ? (
         <button
           type="button"
           className={cn(

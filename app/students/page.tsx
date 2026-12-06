@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Search, UserPlus, UserRound, Users, Wallet } from "lucide-react";
+import { MaStudentsView } from "@/components/ma-students-view";
 import { StudentDrawer } from "@/components/student-drawer";
 import { Badge, Button, ctaPrimary, inputClass } from "@/components/ui";
-import { canSeeContact, canSeeMoney } from "@/lib/access";
+import { canSeeContact, canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { createTask } from "@/lib/actions";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
@@ -80,6 +81,11 @@ function exportCsv(
 }
 
 export default function StudentsPage() {
+  if (isMaStudioMode()) return <MaStudentsView />;
+  return <DemoStudentsPage />;
+}
+
+function DemoStudentsPage() {
   const { lang, t } = useI18n();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;

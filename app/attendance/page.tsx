@@ -1,30 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useEffect, useRef, useState } from "react";
 import { QrCode, Users } from "lucide-react";
 import { Button, inputClass } from "@/components/ui";
 import { CrmModalShell, useOverlayClose } from "@/components/crm-overlay";
 import { cn } from "@/lib/utils";
-import { canSeeContact } from "@/lib/access";
-import { restoreAttendance, setAttendance } from "@/lib/actions";
-import { db } from "@/lib/db";
+import { canSeeContact, isMaStudioMode } from "@/lib/access";
+import { useAttendanceClasses, useAttendanceRoster, type AttendanceUndoStep } from "@/lib/ops/use-attendance-data";
 import { initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
 import { usePageQuery } from "@/lib/page-query";
-import type { Attendance, AttendStatus, Student } from "@/types";
+import type { AttendStatus, Student } from "@/types";
 
-type UndoStep = {
-  classId: string;
-  studentId: string;
-  day: string;
-  previous: Attendance | null;
-  previousRemaining: number;
-};
+type UndoStep = AttendanceUndoStep;
 
 const buttonTone: Record<AttendStatus, string> = {
   present: "border-[#16A34A] bg-[#16A34A] text-white",
@@ -47,18 +39,13 @@ export default function AttendancePage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
   const seeContact = canSeeContact(role);
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
-  const sessions = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
-  const holds = useLiveQuery(() => db.holds.toArray(), []) ?? [];
-  const attendance = useLiveQuery(() => db.attendance.toArray(), []) ?? [];
-  const classStudents = useLiveQuery(() => db.classStudents.toArray(), []) ?? [];
+  const ma = isMaStudioMode();
+  const { classes, courses, rooms, users } = useAttendanceClasses();
+  const sessions = classes;
   const today = localDayKey();
   const { classId: classFromQuery } = usePageQuery();
   const { branchId } = useStudioBranch();
+  const [day, setDay] = useState(today);
   const [pick, setPick] = useState("");
   const [q, setQ] = useState("");
   const [flash, setFlash] = useState<Record<string, AttendStatus>>({});
@@ -66,45 +53,46 @@ export default function AttendancePage() {
   const [summary, setSummary] = useState(false);
   const [subMsg, setSubMsg] = useState("");
 
-  const daySessions = sessions.filter((s) => s.day === today && (branchId === "all" || s.branchId === branchId));
-  const branchClasses = classes.filter((c) => branchId === "all" || c.branchId === branchId);
+  const daySessions = sessions
+    .filter((s) => s.day === day && (branchId === "all" || s.branchId === branchId))
+    .slice()
+    .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
 
   const queryApplied = useRef(false);
   useEffect(() => {
     if (!classFromQuery || queryApplied.current) return;
     if (sessions.length === 0 && classes.length === 0) return;
     queryApplied.current = true;
-    const session = sessions.find((s) => s.id === classFromQuery)
-      ?? sessions.find((s) => s.courseId === classFromQuery && s.day === today)
-      ?? daySessions[0];
+    const session =
+      sessions.find((s) => s.id === classFromQuery) ??
+      sessions.find((s) => s.courseId === classFromQuery && s.day === day) ??
+      daySessions[0];
+    if (session?.day && session.day !== day) setDay(session.day);
     setPick(session?.id ?? "");
-  }, [classFromQuery, sessions, classes.length, today, daySessions]);
+  }, [classFromQuery, sessions, classes.length, day, daySessions]);
 
-  const selectedSession = daySessions.find((s) => s.id === pick) ?? sessions.find((s) => s.id === pick) ?? daySessions[0];
+  useEffect(() => {
+    if (!pick) return;
+    if (daySessions.some((s) => s.id === pick)) return;
+    setPick(daySessions[0]?.id ?? "");
+  }, [day, daySessions, pick]);
+
+  const selectedSession = daySessions.find((s) => s.id === pick) ?? daySessions[0];
   const currentClassId = selectedSession?.id ?? "";
   const session = selectedSession;
+  const sessionDay = session?.day ?? day;
   const klass = classes.find((c) => c.id === currentClassId);
   const cancelled = session?.status === "cancelled";
-  const roster = useMemo(() => {
-    const ids = classStudents.filter((cs) => cs.classId === currentClassId).map((cs) => cs.studentId);
-    if (ids.length > 0) {
-      return students.filter((s) => ids.includes(s.id));
-    }
-    return students.filter((s) => s.courseId === (klass?.courseId ?? ""));
-  }, [students, classStudents, currentClassId, klass?.courseId]);
+  const { roster, frozenIds, attendance, mark, restore, reload: reloadRoster } = useAttendanceRoster(currentClassId, klass);
 
-  function frozen(studentId: string) {
-    return holds.some((h) => h.studentId === studentId && h.status === "approved" && h.fromDay <= today && h.toDay >= today);
-  }
-
-  const eligible = roster.filter((s) => !frozen(s.id));
-  const hiddenHolds = roster.filter((s) => frozen(s.id)).length;
+  const eligible = roster.filter((s) => !frozenIds.has(s.id));
+  const hiddenHolds = roster.filter((s) => frozenIds.has(s.id)).length;
   const visible = eligible.filter((s) => s.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const marked = eligible.filter((s) => attendance.some((a) => a.classId === currentClassId && a.personId === s.id && a.day === today));
+  const marked = eligible.filter((s) => attendance.some((a) => a.classId === currentClassId && a.personId === s.id));
   const seats = Math.max(0, (klass?.capacity ?? 0) - roster.length);
 
   function markOf(studentId: string) {
-    return attendance.find((a) => a.classId === currentClassId && a.personId === studentId && a.day === today) ?? null;
+    return attendance.find((a) => a.classId === currentClassId && a.personId === studentId) ?? null;
   }
 
   function pulse(studentId: string, status: AttendStatus) {
@@ -119,21 +107,22 @@ export default function AttendancePage() {
   }
 
   async function markOne(student: Student, status: AttendStatus) {
-    if (frozen(student.id) || !currentClassId) return;
+    if (frozenIds.has(student.id) || !currentClassId) return;
     const step: UndoStep = {
       classId: currentClassId,
       studentId: student.id,
-      day: today,
+      day: sessionDay,
       previous: markOf(student.id),
       previousRemaining: student.remainingSessions,
     };
-    const code = await setAttendance({ classId: currentClassId, personId: student.id, subject: "student", status });
-    if (code === "subscription") {
-      setSubMsg(t.pages.subInvalid);
+    const code = await mark(student.id, status);
+    if (code) {
+      setSubMsg(code === "subscription" ? t.pages.subInvalid : code);
       return;
     }
     setSubMsg("");
     setUndo((stack) => [...stack, [step]]);
+    reloadRoster();
     pulse(student.id, status);
   }
 
@@ -142,15 +131,15 @@ export default function AttendancePage() {
     let blocked = false;
     for (const student of eligible) {
       if (markOf(student.id)?.status === "present") continue;
-      const code = await setAttendance({ classId: currentClassId, personId: student.id, subject: "student", status: "present" });
-      if (code === "subscription") {
+      const code = await mark(student.id, "present");
+      if (code) {
         blocked = true;
         continue;
       }
       steps.push({
         classId: currentClassId,
         studentId: student.id,
-        day: today,
+        day: sessionDay,
         previous: markOf(student.id),
         previousRemaining: student.remainingSessions,
       });
@@ -158,13 +147,15 @@ export default function AttendancePage() {
     }
     setSubMsg(blocked ? t.pages.subInvalid : "");
     if (steps.length) setUndo((stack) => [...stack, steps]);
+    reloadRoster();
   }
 
   async function undoLast() {
     const batch = undo[undo.length - 1];
     if (!batch) return;
     setUndo((stack) => stack.slice(0, -1));
-    for (const step of [...batch].reverse()) await restoreAttendance(step);
+    for (const step of [...batch].reverse()) await restore(step);
+    reloadRoster();
   }
 
   const counts = {
@@ -189,39 +180,72 @@ export default function AttendancePage() {
             </div>
           </div>
         </div>
-        <Link href="/qr-attendance" className="crm-card-elev block p-4 transition hover:-translate-y-px">
-          <div className="flex items-start gap-3">
-            <span className="crm-icon-tile h-11 w-11"><QrCode size={20} /></span>
-            <div>
-              <p className="text-sm font-bold">{t.attend.modeQr}</p>
-              <p className="mt-1 text-xs text-slate-600">{t.attend.modeQrLead}</p>
-              <p className="mt-2 text-xs font-semibold text-[var(--brand-600)]">{t.attend.openQr} →</p>
+        {ma ? null : (
+          <Link href="/qr-attendance" className="crm-card-elev block p-4 transition hover:-translate-y-px">
+            <div className="flex items-start gap-3">
+              <span className="crm-icon-tile h-11 w-11"><QrCode size={20} /></span>
+              <div>
+                <p className="text-sm font-bold">{t.attend.modeQr}</p>
+                <p className="mt-1 text-xs text-slate-600">{t.attend.modeQrLead}</p>
+                <p className="mt-2 text-xs font-semibold text-[var(--brand-600)]">{t.attend.openQr} →</p>
+              </div>
             </div>
-          </div>
-        </Link>
+          </Link>
+        )}
       </div>
       <p className="mt-4 rounded-xl border border-[var(--border)] bg-white px-4 py-3 text-sm text-[var(--muted)]">{t.attend.rule}</p>
-      <div className="mt-4 flex gap-3 overflow-x-auto pb-1">
-        {(daySessions.length ? daySessions : branchClasses.slice(0, 8)).map((s) => {
-          const tu = users.find((u) => u.id === s.teacherId);
-          const c = courses.find((courseRow) => courseRow.id === s.courseId);
-          const on = (pick || currentClassId) === s.id;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setPick(s.id)}
-              className={cn(
-                "min-w-[11rem] shrink-0 rounded-xl border px-4 py-3 text-left",
-                on ? "border-[var(--brand-500)] bg-[var(--brand-50)]" : "border-[var(--border)] bg-white",
-              )}
-            >
-              <p className="text-sm font-bold text-[var(--foreground)]">{s.start}</p>
-              <p className="mt-1 truncate text-xs text-[var(--muted)]">{c?.name ?? s.name}</p>
-              <p className="truncate text-xs text-[var(--muted)]">{tu?.name}</p>
-            </button>
-          );
-        })}
+      <div className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="block min-w-[11rem]">
+          <span className="mb-1 block text-xs font-medium text-slate-500">{t.attend.day}</span>
+          <input
+            type="date"
+            className={inputClass}
+            value={day}
+            onChange={(e) => {
+              const next = e.target.value || today;
+              setDay(next);
+              setPick("");
+            }}
+          />
+        </label>
+        {day !== today ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setDay(today);
+              setPick("");
+            }}
+          >
+            {t.attend.jumpToday}
+          </Button>
+        ) : null}
+      </div>
+      <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+        {daySessions.length === 0 ? (
+          <p className="text-sm text-slate-500">{t.attend.noSessionNote}</p>
+        ) : (
+          daySessions.map((s) => {
+            const tu = users.find((u) => u.id === s.teacherId);
+            const c = courses.find((courseRow) => courseRow.id === s.courseId);
+            const on = (pick || currentClassId) === s.id;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setPick(s.id)}
+                className={cn(
+                  "min-w-[11rem] shrink-0 rounded-xl border px-4 py-3 text-left",
+                  on ? "border-[var(--brand-500)] bg-[var(--brand-50)]" : "border-[var(--border)] bg-white",
+                )}
+              >
+                <p className="text-sm font-bold text-[var(--foreground)]">{s.start}</p>
+                <p className="mt-1 truncate text-xs text-[var(--muted)]">{c?.name ?? s.name}</p>
+                <p className="truncate text-xs text-[var(--muted)]">{tu?.name}</p>
+              </button>
+            );
+          })
+        )}
       </div>
       {subMsg ? <p className="mt-2 text-sm text-rose-700">{subMsg}</p> : null}
       <div className="mt-3 flex flex-wrap items-end justify-between gap-3">
@@ -242,7 +266,7 @@ export default function AttendancePage() {
       <ul className="mt-4 space-y-2">
         {visible.map((s) => {
           const row = markOf(s.id);
-          const hold = frozen(s.id);
+          const hold = frozenIds.has(s.id);
           const tone = flash[s.id] ?? row?.status;
           const shell = tone === "present" ? "border-green-300 bg-green-50" : tone === "absent" ? "border-slate-300 bg-slate-100" : tone === "excused" ? "border-amber-300 bg-amber-50" : "border-[var(--border)] bg-white";
           return (
@@ -291,7 +315,7 @@ export default function AttendancePage() {
       {summary ? (
         <AttendanceSummaryModal
           title={t.attend.summary}
-          subtitle={`${klass?.name ?? ""} · ${today}`}
+          subtitle={`${klass?.name ?? ""} · ${sessionDay}`}
           present={counts.present}
           absent={counts.absent}
           excused={counts.excused}

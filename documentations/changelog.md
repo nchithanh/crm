@@ -1,9 +1,32 @@
 # Changelog
 
+## 2026-12-07
+
+- **Command Palette · MA API:** `command-palette.tsx` khi `maMode` fetch students/courses/classes/teachers/rooms/tasks (+ installments open nếu có quyền tiền) thay Dexie; href HV → `/students?q=` (seed ô tìm `MaStudentsView`); khóa → `/courses/view/?code=`; lớp/GV → list. Lead palette chỉ demo. Docs `data.md` / `pages.md`.
+- **Header MA · search + palette:** hiện lại ô search (desktop/mobile), Ctrl+K, swipe mở palette, FAB — parity demo (trước đó MA chỉ nhãn «Tác vụ»).
+- **Header MA · CTA đủ như demo:** bỏ chặn `!maMode` cho Thu học phí / Ghi danh giữa khóa / Báo cáo (vẫn theo role). Header desktop thêm `pr-6`, `flex-nowrap`, bỏ `flex-wrap` để cụm CTA + logout không bị cắt mép phải.
+- **Docs-first CRM FE + backend:** thêm `AGENTS.md`, `context/*` (product/domain/flows/architecture/constraints/design-language/access), `.cursor/rules/docs-first.mdc`; viết lại `documentations/{README,overview,data}.md` + bổ sung `pages.md`. Backend: `context/crm/{attendance,holds,room-bookings}.md`, siết `AGENTS.md` + `context.mdc` + mục lục `crm.md`. Backlog ghi `constraints.md`: UAT-BUG-03 (đổi gói điểm danh), UAT-BUG-04 (nav courses vs GET API).
+- **UAT-BUG-01 · phòng trên chi tiết khóa MA:** `course-detail-screen` load `fetchMaRooms` (trước đó MA `rooms=[]` từ Dexie → badge «No default room» / cột Phòng buổi trống dù API đã có `room_id`).
+- **UAT-BUG-02 · điểm danh chọn ngày:** `/attendance` thêm date picker (mặc định hôm nay) thay vì filter cứng `today` — chọn được buổi ngày khác (vd. khóa UAT T4).
+
 ## 2026-12-04
 
+- **Lịch quay · quyền theo ma trận:** BE `ShootScheduleService` bỏ danh sách role cứng; đọc + ghi kiểm tra menu `shootSchedule` trong `role_access` (`RoleAccessService::hasNav`, boss luôn được; mặc định Owner/Marketing có). FE `/shoot-schedule` `canEdit` = `hasNav(role, "shootSchedule")`, bỏ `canManageShootSchedule`. Xem `backend/context/crm/shoot-schedule.md`.
+- **Lịch quay · API (MA):** BE bảng `shoot_schedules` + API `/shoot-schedules` (GET/POST/PATCH/DELETE, quyền boss/owner/marketing). Seed 29 dòng từ Excel khi tạo bảng. FE: `lib/api/crm-shoot-schedule.ts`, `lib/shoot-schedule-ops.ts`; chế độ MA đọc/ghi qua API, demo vẫn Dexie. Trang lịch quay cho MA: Boss/Owner/Marketing được thêm, sửa, đổi trạng thái, xóa. Xem `backend/context/crm/shoot-schedule.md`.
 - **Lịch quay · drawer mở lại:** drawer tạo/xem/sửa tách thành component mount mỗi lần mở — fix nút “Thêm buổi quay” bấm lần 2 không mở (trạng thái đóng của `useOverlayClose` không reset).
 - **Lịch quay · bảng:** bấm bất kỳ ô nào của dòng (hoặc Enter/Space khi focus dòng) mở drawer chi tiết; link “Mở clip” không mở drawer.
+
+- **MA · Tài chính dùng chung UI demo:** 4 màn `/finance`, `/receivables`, `/revenue`, `/collections` dùng chung một component với demo. Dữ liệu qua `lib/finance/use-finance-data.ts` (demo = Dexie, MA = API map về shape `Installment`/`Payment`/`Student`). Xóa `ma-finance-overview-view`, `ma-revenue-view`, `ma-collections-view`, `ma-receivables-view`; thêm `components/ma-receivable-actions.tsx` (tạo khoản thu lẻ, hủy khoản chưa thu — chỉ MA). Ẩn link xuất phiếu `/receipt` khi ở MA. Học viên nhập tay (không có `student_id`) hiện tên qua id tạm `n:<tên>`.
+- **MA · Tài khoản thanh toán:** sửa theo backend `payment_routes` (luật theo khoảng tiền + ưu tiên, không theo chi nhánh). Thêm `apiCreatePaymentRoute`, `apiDeletePaymentRoute`. Bỏ `apiVoidPayment` (backend chưa hỗ trợ hủy phiếu).
+- **MA · Thu học phí:** honor `?student=` từ trang Công nợ (chọn sẵn khoản nợ của học viên).
+- **MA · Tài chính · Padding card:** `Card` trong các view MA có `p-4` / `p-5` cho khớp demo.
+
+- **MA · Mid-course enroll:** BE thêm `POST /subscriptions/mid-course` (tự tính buổi còn lại & học phí prorate từ SKU, tạo subscription gắn `student_id`). FE mở `/mid-course-enroll` cho MA (`lib/access.ts`), thêm `apiEnrollMidCourse` (`lib/api/crm-subscriptions.ts`) và `components/ma-mid-course-enroll-view.tsx` (chọn/tạo nhanh HV → chọn khóa còn buổi → chọn SKU & xác nhận).
+- **MA · Students:** BE thêm bảng `students` + API CRUD `/students` (ẩn SĐT/email với `teacher`, xóa mềm sang `inactive` nếu đã có subscription; `POST /subscriptions` tự lấy tên HV khi truyền `student_id`). FE mở `/students` trong `lib/access.ts`, thêm `lib/api/crm-students.ts`, `components/ma-students-view.tsx`, đếm `/students` trên `useNavBadges`.
+- **MA · Fix E2E bugs:** `AppShell` (`components/shell.tsx`) tải chi nhánh từ API `/branches` khi ở chế độ MA thay vì `db.branches` demo; `/courses` (`app/courses/page.tsx`) tải `fetchMaRooms()` để dropdown `Phòng (optional)` trong drawer tạo khóa và bảng khóa học hiện đúng phòng thật.
+- **MA · Nav badges:** `useNavBadges` (`lib/nav-badges.ts`) lấy số đếm thật từ API (`/courses`, `/classes`, `/teachers`) theo chi nhánh khi ở chế độ MA thay vì đọc data demo Dexie.
+- **MA · SKU & Subscriptions:** BE thêm bảng `skus` + `subscriptions` và API `/skus`, `/subscriptions` (snapshot giá/buổi/hạn khi bán; quyền ghi boss/owner/reception, đọc thêm accountant/marketing). FE `/subscriptions` khi đăng nhập MA: danh mục SKU (tạo, tắt/mở bán), bán gói cho học viên (tên tự nhập, khóa học, giảm giá), danh sách gói đã bán và hủy gói. Demo Dexie giữ nguyên. Lib: `lib/api/crm-skus.ts`, `lib/api/crm-subscriptions.ts`, `components/ma-subscriptions-view.tsx`; `lib/access.ts` (`canManageSku`, `canSellSubscription`, path MA).
+- **MA · Rooms, Teachers & Classes:** BE thêm bảng `rooms` + `teacher_profiles` + API CRUD `/rooms`, `/teachers`, `/classes` (có check trùng phòng/GV và hỗ trợ `room_id`/`teacher_id` per session ở `generate-classes`). FE nối `/rooms`, `/teachers`, `/classes` + `ClassDrawer` / `TeacherDrawer` vào API khi đăng nhập MA (`lib/api/crm-{rooms,teachers,classes}.ts`, `lib/hooks/use-ma-catalog-data.ts`, mở path trong `lib/access.ts` + `/menu`).
 
 ## 2026-12-03
 

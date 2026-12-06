@@ -9,13 +9,13 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/` | Redirect → `/overview` |
 | `/overview` | Tổng quan — chào + task gần nhất + KPI + ops strip + chart |
 | `/schedule` | Lịch = **Classes** (buổi). Kéo thả / điểm danh / đổi GV·phòng / hủy buổi. Bộ lọc drawer kiểu Google Calendar: checkbox màu multi-select theo GV / phòng (nhóm theo cơ sở) / khóa / trạng thái — không tick = tất cả |
-| `/students` · `/students/[id]` | Học viên · KPI lọc được + bảng vận hành + panel phải (tab Tổng quan / Khóa / Điểm danh / Thanh toán / Bảo lưu / Ghi chú). Tổng quan sửa được thông tin cá nhân (owner, lễ tân) |
+| `/students` · `/students/[id]` | Học viên · KPI lọc được + bảng vận hành + panel phải (tab Tổng quan / Khóa / Điểm danh / Thanh toán / Bảo lưu / Ghi chú). Tổng quan sửa được thông tin cá nhân (owner, lễ tân). **MA:** `MaStudentsView` — honor `?q=` (seed ô tìm từ Command Palette) |
 | `/courses` · `/courses/[id]` · `/courses/view` | Khóa · tạo drawer; demo detail `/courses/[id]`; **MA detail** `/courses/view/?code=` + CTA **Sinh buổi** (`generate-classes`) |
 | `/classes` · `/classes/[id]` | Buổi học · filter (khóa/GV/phòng/status/ngày) + session drawer (roster / điểm danh / đổi GV·phòng / hủy / conflict) |
 | `/teachers` · `/teachers/[id]` | Giáo viên · courses + upcoming classes |
 | `/rooms` | Phòng — tab **Lịch phòng** + **Danh sách** CRUD |
-| `/subscriptions` | Plan mẫu + list Subscription. Gate điểm danh |
-| `/mid-course-enroll` | Ghi danh giữa khóa → Sub + installment + roster |
+| `/subscriptions` | **MA:** danh mục SKU (tạo / ngừng bán), bán gói, list + hủy. Demo: Dexie. Gate điểm danh theo remaining |
+| `/mid-course-enroll` | Ghi danh giữa khóa — preview prorate buổi còn lại + giá; MA → `POST …/subscriptions/mid-course` |
 | `/promotion` | Chương trình giảm học phí. Điều kiện AND. Mã không / OR / AND. Áp lúc ghi danh và thu phí |
 | `/follow-up` | Pipeline lead / chăm sóc (lọc theo post CTA) |
 | `/campaigns` · `/campaigns/[id]` | Link CTA social — tạo link, copy `/r/{slug}`, KPI click/lead, tạm dừng |
@@ -28,13 +28,14 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/collections` | Lịch sử thu. Mỗi dòng có icon xuất **Phiếu xác nhận học phí** → `/receipt?id=` |
 | `/receipt` | Phiếu xác nhận học phí A4 (tiếng Việt, print-ready, số phiếu `{MÃ}{yy}.{mm}.{seq}`). Nguồn: Payment + Subscription + Installment |
 | `/holds` | Bảo lưu (Ops) |
-| `/attendance` · `/qr-attendance` | Lễ tân điểm hộ · HV tự quét QR + geofence demo |
+| `/attendance` · `/qr-attendance` | Lễ tân điểm hộ: **MA** có **date picker** (mặc định hôm nay) để chọn buổi ngày khác — UAT-BUG-02. Mark/clear qua API attendance. QR + geofence = demo |
 | `/tasks` | Tác vụ — demo Dexie; **MA** → API (`ma-tasks-api.md`). Drawer tab hoạt động: Tất cả / Comment / Lịch sử. Ảnh mô tả/comment: thumbnail bấm mở lightbox |
 | `/staff` | **MA boss only** — quản lý TK (tạo/sửa/đổi MK/khóa/chi nhánh/share) (`ma-staff.md`) |
 | `/room-bookings` · `/dolphin-ai` | Đặt phòng · Dolphin AI |
-| `/shoot-schedule` | Quản lý lịch quay (Vận hành). Dữ liệu Dexie `shootSchedules` (seed một lần từ `LỊCH QUAY.xlsx` qua `lib/shoot-schedule-data.ts` + `lib/shoot-schedule-store.ts`, meta `shootSchedule:seed:v1`). Tab **Lịch quay lớp** (tháng 09–12, KPI, lọc cơ sở/trạng thái/tìm, bảng) · **Dạng lịch** (lưới tháng T2–CN năm 2026; chưa xếp ngày nằm trên lưới). Drawer: xem chi tiết, đổi nhanh trạng thái (đã quay / hủy / chưa xếp), sửa, xóa (bấm 2 lần). Thêm mới bằng nút **Thêm buổi quay**. Trạng thái `planned` = đã xếp ngày, chưa quay. Quyền sửa: Boss / Quản lý / Marketing; MA mode chỉ xem. Nav key `shootSchedule`; mặc định Boss/Quản lý/Marketing |
+| `/shoot-schedule` | Quản lý lịch quay (Vận hành). Demo: Dexie `shootSchedules` (seed một lần từ `LỊCH QUAY.xlsx` qua `lib/shoot-schedule-data.ts` + `lib/shoot-schedule-store.ts`, meta `shootSchedule:seed:v1`). Tab **Lịch quay lớp** (tháng 09–12, KPI, lọc cơ sở/trạng thái/tìm, bảng) · **Dạng lịch** (lưới tháng T2–CN năm 2026; chưa xếp ngày nằm trên lưới). Drawer: xem chi tiết, đổi nhanh trạng thái (đã quay / hủy / chưa xếp), sửa, xóa (bấm 2 lần). Thêm mới bằng nút **Thêm buổi quay**. Trạng thái `planned` = đã xếp ngày, chưa quay. Quyền đọc/sửa: menu `shootSchedule` trong ma trận `/settings/access` (boss luôn; mặc định Quản lý/Marketing) — demo và MA. MA: đọc/ghi qua API `/shoot-schedules` (`lib/shoot-schedule-ops.ts`); demo vẫn Dexie. Nav key `shootSchedule`; mặc định Boss/Quản lý/Marketing |
 | `/guide` | Hướng dẫn sử dụng — Course / Class / SKU / Subscription / flow. Menu Hệ thống |
 | `/settings/access` | Ma trận phân quyền: **Tác vụ** (phạm vi xem + hành động) · Menu · Tab. Chỉ **Boss** sửa; role khác xem nếu được cấp menu. **MA** cũng vào được path này |
 | `/menu` | Menu mobile — lưới nav theo quyền |
+| *(shell header desktop)* | Trái: ô **search** → Command Palette (Ctrl+K) — **MA + demo**. Palette MA: dữ liệu API (HV/khóa/lớp/GV/phòng/task + nợ nếu có quyền tiền); hit HV → `/students?q=`, khóa → `/courses/view/?code=`. Phải: VI/EN · chuông · CTA theo role (**Thu học phí** · **Điểm danh** · **Ghi danh giữa khóa** · **Báo cáo**) · avatar (xl+) · logout. FAB palette cũng bật trên MA |
 
 Redirect legacy → canonical: `/` → `/overview`; `/enroll` → `/mid-course-enroll`; `/leads` → `/follow-up`; `/finance/collect` `/fees` `/thu-hoc-phi` → `/collect-fees`; `/finance/debts` `/cong-no` → `/receivables`; `/finance/revenue` `/doanh-thu` → `/revenue`; `/finance/ledger` → `/collections`; `/ai` → `/dolphin-ai`; `/diem-danh-qr` → `/qr-attendance`; `/dat-phong` → `/room-bookings`; VI khác → EN như trước.

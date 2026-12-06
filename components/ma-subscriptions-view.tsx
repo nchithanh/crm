@@ -1,0 +1,383 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
+import { canManageSku, canSellSubscription } from "@/lib/access";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
+import { useI18n } from "@/lib/i18n";
+import { apiCreateSku, apiSetSkuStatus, fetchMaSkus, type MaSku, type MaSkuKind } from "@/lib/api/crm-skus";
+import { fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
+import {
+  apiCancelSubscription,
+  apiCreateSubscription,
+  fetchMaSubscriptions,
+  type MaSubscription,
+} from "@/lib/api/crm-subscriptions";
+import { useAuthStore } from "@/stores/auth-store";
+import { formatVnd, localDayKey } from "@/lib/utils";
+
+function errorText(e: unknown) {
+  return e instanceof Error ? e.message : "Lỗi không xác định";
+}
+
+/** Subscription + SKU qua API MA (`/skus`, `/subscriptions`). */
+export function MaSubscriptionsView() {
+  const { t } = useI18n();
+  const m = t.pages.subMa;
+  const role = useAuthStore((s) => s.user?.role);
+  const canSku = canManageSku(role);
+  const canSell = canSellSubscription(role);
+  const { courses } = useMaCatalogData();
+
+  const [skus, setSkus] = useState<MaSku[]>([]);
+  const [subs, setSubs] = useState<MaSubscription[]>([]);
+  const [students, setStudents] = useState<MaStudent[]>([]);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      const [s, u, st] = await Promise.all([
+        fetchMaSkus({ includeInactive: canSku }),
+        fetchMaSubscriptions(),
+        fetchMaStudents().catch(() => [] as MaStudent[]),
+      ]);
+      setSkus(s);
+      setSubs(u);
+      setStudents(st);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, [canSku]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
+  const courseName = useMemo(() => new Map(courses.map((c) => [c.id, c.name])), [courses]);
+  const statusLabel: Record<string, string> = {
+    active: m.statusActive,
+    expired: m.statusExpired,
+    cancelled: m.statusCancelled,
+  };
+
+  return (
+    <div>
+      <h1 className="crm-page-title">{t.nav.packages}</h1>
+      <p className="mt-1 text-sm text-slate-500">{m.lead}</p>
+      {!canSell && !canSku ? <p className="mt-2 text-sm text-slate-500">{m.readOnly}</p> : null}
+
+      <section className="mt-6">
+        <h2 className="text-base font-bold">{m.skuTitle}</h2>
+        {canSku ? <SkuCreateForm onCreated={reload} /> : null}
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {skus.map((s) => (
+            <Card key={s.id} className="p-4">
+              <p className="text-sm text-slate-500">
+                {s.kind === "hold" ? m.kindHold : m.kindCourse} · {s.sessions} {t.pages.sessions} · {s.months} {t.pages.monthUnit}
+              </p>
+              <h3 className="text-lg font-bold">{s.name}</h3>
+              <p className="mt-1 text-xs text-slate-400">{s.code}</p>
+              <p className="mt-2 text-2xl font-bold text-[var(--brand-600)]">{formatVnd(s.price)}</p>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <Badge tone={s.status === "active" ? "ok" : "neutral"}>
+                  {s.status === "active" ? m.skuActive : m.skuInactive}
+                </Badge>
+                {canSku ? (
+                  <Button
+                    variant="outline"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true);
+                      setError("");
+                      apiSetSkuStatus(s.id, s.status === "active" ? "inactive" : "active")
+                        .then(reload)
+                        .catch((e) => setError(errorText(e)))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {s.status === "active" ? m.skuStop : m.skuResume}
+                  </Button>
+                ) : null}
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {canSell ? (
+        <section className="mt-8">
+          <h2 className="text-base font-bold">{m.sellTitle}</h2>
+          <SellForm
+            skus={skus.filter((s) => s.status === "active")}
+            courses={courses.map((c) => ({ id: c.id, name: c.name }))}
+            students={students}
+            busy={busy}
+            onBusy={setBusy}
+            onError={setError}
+            onDone={(text) => {
+              setDone(text);
+              void reload();
+            }}
+          />
+        </section>
+      ) : null}
+
+      {error ? <p className="mt-4 text-sm text-rose-700">{error}</p> : null}
+      {done ? <p className="mt-4 text-sm text-green-800">{done}</p> : null}
+
+      <section className="mt-8">
+        <h2 className="text-base font-bold">{m.listTitle}</h2>
+        {subs.length === 0 ? <p className="mt-3 text-sm text-slate-500">{m.empty}</p> : null}
+        <div className="mt-3 overflow-auto rounded-xl border border-[var(--border)] bg-white">
+          <table className="w-full min-w-[860px] text-sm">
+            <thead className="bg-slate-50 text-left">
+              <tr>
+                {[m.colStudent, m.colCourse, m.colSku, m.colDay, m.colEnd, m.colLeft, m.colFinal, m.colStatus, ""].map((h, i) => (
+                  <th key={`${h}-${i}`} className="px-3 py-3 font-semibold text-slate-600">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {subs.map((row) => (
+                <tr key={row.id} className="border-t border-slate-100">
+                  <td className="px-3 py-3 font-semibold">{row.studentName}</td>
+                  <td className="px-3 py-3">{courseName.get(row.courseId) ?? (row.courseId || "—")}</td>
+                  <td className="px-3 py-3 text-slate-600">{row.sku?.name ?? "—"}</td>
+                  <td className="px-3 py-3 tabular-nums">{row.day}</td>
+                  <td className="px-3 py-3 tabular-nums">{row.endDay}</td>
+                  <td className="px-3 py-3 tabular-nums">{row.remainingSessions}/{row.sessions}</td>
+                  <td className="px-3 py-3 tabular-nums">{formatVnd(row.finalPrice)}</td>
+                  <td className="px-3 py-3">
+                    <Badge tone={row.status === "active" ? "ok" : row.status === "cancelled" ? "danger" : "neutral"}>
+                      {statusLabel[row.status] ?? row.status}
+                    </Badge>
+                  </td>
+                  <td className="px-3 py-3 text-right">
+                    {canSell && row.status === "active" ? (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setBusy(true);
+                          setError("");
+                          apiCancelSubscription(row.id)
+                            .then(reload)
+                            .catch((e) => setError(errorText(e)))
+                            .finally(() => setBusy(false));
+                        }}
+                      >
+                        {m.cancel}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
+  const { t } = useI18n();
+  const m = t.pages.subMa;
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<MaSkuKind>("course");
+  const [sessions, setSessions] = useState("8");
+  const [months, setMonths] = useState("1");
+  const [price, setPrice] = useState("");
+  const [deposit, setDeposit] = useState("");
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <Card className="mt-4 p-4">
+      <h3 className="font-semibold">{m.skuNew}</h3>
+      <form
+        className="mt-3 grid gap-3 md:grid-cols-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name.trim()) return;
+          setBusy(true);
+          setError("");
+          apiCreateSku({
+            name,
+            kind,
+            sessions: Number(sessions) || 0,
+            months: Number(months) || 1,
+            price: Number(price) || 0,
+            deposit: Number(deposit) || 0,
+            note,
+          })
+            .then(async () => {
+              setName("");
+              setPrice("");
+              setDeposit("");
+              setNote("");
+              await onCreated();
+            })
+            .catch((err) => setError(errorText(err)))
+            .finally(() => setBusy(false));
+        }}
+      >
+        <Field label={m.skuName}><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+        <Field label={m.skuKind}>
+          <select className={inputClass} value={kind} onChange={(e) => setKind(e.target.value as MaSkuKind)}>
+            <option value="course">{m.kindCourse}</option>
+            <option value="hold">{m.kindHold}</option>
+          </select>
+        </Field>
+        <Field label={m.skuSessions}><input className={inputClass} type="number" min={0} value={sessions} onChange={(e) => setSessions(e.target.value)} /></Field>
+        <Field label={m.skuMonths}><input className={inputClass} type="number" min={1} value={months} onChange={(e) => setMonths(e.target.value)} /></Field>
+        <Field label={m.skuPrice}><input className={inputClass} type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <Field label={m.skuDeposit}><input className={inputClass} type="number" min={0} value={deposit} onChange={(e) => setDeposit(e.target.value)} /></Field>
+        <Field label={t.money.note}><input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <div className="flex items-end">
+          <Button type="submit" disabled={busy || !name.trim()}>{m.skuNew}</Button>
+        </div>
+      </form>
+      {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
+    </Card>
+  );
+}
+
+function SellForm({
+  skus,
+  courses,
+  students,
+  busy,
+  onBusy,
+  onError,
+  onDone,
+}: {
+  skus: MaSku[];
+  courses: { id: string; name: string }[];
+  students: MaStudent[];
+  busy: boolean;
+  onBusy: (v: boolean) => void;
+  onError: (v: string) => void;
+  onDone: (text: string) => void;
+}) {
+  const { t } = useI18n();
+  const m = t.pages.subMa;
+  const [skuId, setSkuId] = useState("");
+  const [courseId, setCourseId] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [studentName, setStudentName] = useState("");
+  const [day, setDay] = useState(() => localDayKey());
+  const [discount, setDiscount] = useState("");
+  const [promoName, setPromoName] = useState("");
+  const [note, setNote] = useState("");
+  const [localError, setLocalError] = useState("");
+
+  const sku = skus.find((s) => s.id === skuId);
+  const discountNum = Math.max(0, Math.trunc(Number(discount) || 0));
+  const listPrice = sku?.price ?? 0;
+  const payable = Math.max(0, listPrice - discountNum);
+
+  return (
+    <Card className="mt-3 p-4">
+      <form
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setLocalError("");
+          onError("");
+          if (!sku) return setLocalError(m.needSku);
+          if (!studentName.trim()) return setLocalError(m.needName);
+          if (sku.kind === "course" && !courseId) return setLocalError(m.needCourse);
+          onBusy(true);
+          apiCreateSubscription({
+            skuId: sku.id,
+            courseId,
+            studentId: studentId || undefined,
+            studentName,
+            day,
+            discountAmount: discountNum,
+            promotionName: promoName,
+            note,
+          })
+            .then(() => {
+              setStudentId("");
+              setStudentName("");
+              setDiscount("");
+              setPromoName("");
+              setNote("");
+              onDone(`${m.sell}: ${studentName.trim()} · ${sku.name}`);
+            })
+            .catch((err) => onError(errorText(err)))
+            .finally(() => onBusy(false));
+        }}
+      >
+        <div className="grid gap-3 md:grid-cols-4 md:items-end">
+          <Field label={m.studentName}>
+            {students.length > 0 ? (
+              <select
+                className={inputClass}
+                value={studentId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setStudentId(id);
+                  const found = students.find((s) => s.id === id);
+                  setStudentName(found ? found.name : "");
+                }}
+              >
+                <option value="">{t.common.choose}</option>
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+                ))}
+              </select>
+            ) : (
+              <input className={inputClass} value={studentName} onChange={(e) => setStudentName(e.target.value)} />
+            )}
+          </Field>
+          <Field label={t.pages.pack}>
+            <select className={inputClass} value={skuId} onChange={(e) => setSkuId(e.target.value)}>
+              <option value="">{t.common.choose}</option>
+              {skus.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </Field>
+          <Field label={t.common.course}>
+            <select className={inputClass} value={courseId} onChange={(e) => setCourseId(e.target.value)}>
+              <option value="">{t.common.choose}</option>
+              {courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label={m.sellDay}>
+            <input className={inputClass} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+          </Field>
+        </div>
+        <div className="grid gap-3 md:grid-cols-4 md:items-end">
+          <Field label={m.discount}>
+            <input className={inputClass} type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
+          </Field>
+          <Field label={m.promoName}>
+            <input className={inputClass} value={promoName} onChange={(e) => setPromoName(e.target.value)} />
+          </Field>
+          <Field label={t.money.note}>
+            <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
+          </Field>
+          <Button className="min-h-12 w-full" type="submit" disabled={busy || !sku}>
+            {m.sell} · {formatVnd(payable)}
+          </Button>
+        </div>
+        {sku ? (
+          <dl className="grid max-w-sm grid-cols-2 gap-1 text-sm">
+            <dt className="text-slate-500">{m.listPrice}</dt>
+            <dd className="text-right tabular-nums">{formatVnd(listPrice)}</dd>
+            <dt className="font-semibold">{m.payable}</dt>
+            <dd className="text-right font-bold tabular-nums">{formatVnd(payable)}</dd>
+          </dl>
+        ) : null}
+        {localError ? <p className="text-sm text-rose-700">{localError}</p> : null}
+      </form>
+    </Card>
+  );
+}

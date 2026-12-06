@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Card, inputClassInline } from "@/components/ui";
 import { AgingCard, FinanceTabs, KpiCard } from "@/components/finance/widgets";
-import { canSeeMoney } from "@/lib/access";
+import { canCollect, canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { agingSums, debtUiStatus } from "@/lib/finance/metrics";
-import { db } from "@/lib/db";
 import { debtRemaining } from "@/lib/metrics";
+import { MaReceivableCreate, MaVoidInstallmentButton } from "@/components/ma-receivable-actions";
+import { useFinanceData } from "@/lib/finance/use-finance-data";
 import { useI18n } from "@/lib/i18n";
 import { formatVnd } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -17,9 +17,8 @@ import { useStudioBranch } from "@/stores/branch-store";
 export default function FinanceDebtsPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const installments = useLiveQuery(() => db.installments.toArray(), []) ?? [];
-  const payments = useLiveQuery(() => db.payments.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
+  const { installments, payments, students, reload } = useFinanceData();
+  const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();
   const [tab, setTab] = useState("overview");
   const [q, setQ] = useState("");
@@ -71,6 +70,11 @@ export default function FinanceDebtsPage() {
     <div>
       <h1 className="crm-page-title">{t.finance.debtsTitle}</h1>
       <p className="mt-1 text-sm text-slate-500">{t.finance.debtsLead}</p>
+      {ma && canCollect(role) ? (
+        <div className="mt-3">
+          <MaReceivableCreate onCreated={reload} />
+        </div>
+      ) : null}
 
       <div className="mt-4">
         <FinanceTabs
@@ -147,6 +151,9 @@ export default function FinanceDebtsPage() {
                           <Link href={`/collect-fees?student=${r.studentId}`} className="font-semibold text-[var(--brand-600)]">
                             {t.finance.pay}
                           </Link>
+                          {ma && (role === "boss" || role === "owner" || role === "accountant") ? (
+                            <MaVoidInstallmentButton id={r.id} paid={r.paid} onVoided={reload} />
+                          ) : null}
                         </td>
                       </tr>
                     );
