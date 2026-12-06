@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, Card, inputClass } from "@/components/ui";
-import { canManagePaymentAccounts } from "@/lib/access";
+import { MaPaymentAccountsView } from "@/components/ma-payment-accounts-view";
+import { canManagePaymentAccounts, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
@@ -36,6 +37,11 @@ const emptyRule = {
 };
 
 export default function PaymentAccountsPage() {
+  if (isMaStudioMode()) return <MaPaymentAccountsView />;
+  return <DemoPaymentAccountsPage />;
+}
+
+function DemoPaymentAccountsPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = canManagePaymentAccounts(role);

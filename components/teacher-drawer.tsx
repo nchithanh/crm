@@ -6,7 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
-import { canManageCatalog } from "@/lib/access";
+import { canManageCatalog, isMaStudioMode } from "@/lib/access";
 import {
   clearTeacherAbsence,
   markTeacherAbsence,
@@ -18,7 +18,7 @@ import { useI18n } from "@/lib/i18n";
 import { levelLabel } from "@/lib/rules";
 import { dayFromOffset, initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
-import type { TeacherStatus, User } from "@/types";
+import type { Branch, Course, Room, StudioClass, TeacherStatus, User } from "@/types";
 
 const tabIds = ["overview", "info", "schedule", "workload", "backup"] as const;
 type TabId = (typeof tabIds)[number];
@@ -41,26 +41,53 @@ function statusTone(status: TeacherStatus): "ok" | "warn" | "neutral" {
   return "neutral";
 }
 
+export type TeacherDrawerMaProps = {
+  teachers: User[];
+  branches: Branch[];
+  classes: StudioClass[];
+  courses: Course[];
+  rooms: Room[];
+};
+
 export function TeacherDrawer({
   teacherId,
   onClose,
   onEdit,
+  maData,
 }: {
   teacherId: string;
   onClose: () => void;
   onEdit?: (id: string) => void;
+  maData?: TeacherDrawerMaProps;
 }) {
   const { t } = useI18n();
   const { leaving, requestClose } = useOverlayClose(onClose);
-  const canEdit = canManageCatalog(useAuthStore((s) => s.user?.role));
-  const teacher = useLiveQuery(() => db.users.get(teacherId), [teacherId]);
-  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const sessions = useLiveQuery(() => db.classes.where("teacherId").equals(teacherId).toArray(), [teacherId]) ?? [];
-  const absences = useLiveQuery(() => db.teacherAbsences.where("teacherId").equals(teacherId).toArray(), [teacherId]) ?? [];
+  const role = useAuthStore((s) => s.user?.role);
+  const maMode = isMaStudioMode();
+  const canEdit = maMode ? (role === "boss" || role === "owner") : canManageCatalog(role);
+
+  const demoTeacher = useLiveQuery(() => (maMode ? undefined : db.users.get(teacherId)), [teacherId, maMode]);
+  const demoUsers = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const demoClasses = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const demoCourses = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]) ?? [];
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]) ?? [];
+  const demoSessions = useLiveQuery(
+    () => (maMode ? [] : db.classes.where("teacherId").equals(teacherId).toArray()),
+    [teacherId, maMode],
+  ) ?? [];
+  const absences = useLiveQuery(
+    () => (maMode ? [] : db.teacherAbsences.where("teacherId").equals(teacherId).toArray()),
+    [teacherId, maMode],
+  ) ?? [];
+
+  const users = maMode ? (maData?.teachers ?? []) : demoUsers;
+  const teacher = maMode ? (users.find((u) => u.id === teacherId) ?? null) : demoTeacher;
+  const branches = maMode ? (maData?.branches ?? []) : demoBranches;
+  const classes = maMode ? (maData?.classes ?? []) : demoClasses;
+  const courses = maMode ? (maData?.courses ?? []) : demoCourses;
+  const rooms = maMode ? (maData?.rooms ?? []) : demoRooms;
+  const sessions = maMode ? classes.filter((c) => c.teacherId === teacherId) : demoSessions;
   const [tab, setTab] = useState<TabId>("overview");
   const show = (id: TabId) => tab === "overview" || tab === id;
   const [absenceDay, setAbsenceDay] = useState(dayFromOffset(1));

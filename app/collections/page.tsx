@@ -1,15 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { Card, inputClassInline } from "@/components/ui";
 import { DateRangeFilter, KpiCard, useRangeState } from "@/components/finance/widgets";
-import { canSeeMoney } from "@/lib/access";
+import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { periodSnapshot } from "@/lib/finance/metrics";
 import { dateWindow, dayInWindow } from "@/lib/finance/range";
-import { db } from "@/lib/db";
+import { useFinanceData } from "@/lib/finance/use-finance-data";
 import { useI18n } from "@/lib/i18n";
 import { formatVnd } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -19,8 +18,8 @@ import type { PayMethod } from "@/types";
 export default function FinanceLedgerPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const payments = useLiveQuery(() => db.payments.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
+  const { payments, students } = useFinanceData();
+  const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();
   const branch = branchId === "all" ? null : branchId;
   const range = useRangeState("30d");
@@ -107,9 +106,11 @@ export default function FinanceLedgerPage() {
                   <td className="px-3 py-3">{p.method === "cash" ? t.common.cash : t.common.transfer}</td>
                   <td className="px-3 py-3 text-slate-500">{p.note}</td>
                   <td className="px-3 py-3 text-right">
-                    <Link href={`/receipt?id=${p.id}`} target="_blank" aria-label={t.money.exportReceipt} className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--brand-50)] hover:text-[var(--brand-600)]">
-                      <FileText size={16} />
-                    </Link>
+                    {!ma ? (
+                      <Link href={`/receipt?id=${p.id}`} target="_blank" aria-label={t.money.exportReceipt} className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--brand-50)] hover:text-[var(--brand-600)]">
+                        <FileText size={16} />
+                      </Link>
+                    ) : null}
                   </td>
                 </tr>
               ))

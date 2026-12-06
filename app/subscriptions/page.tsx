@@ -6,6 +6,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { PromotionPicker } from "@/components/promotion-picker";
 import { TransferQr } from "@/components/finance/transfer-qr";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
+import { MaSubscriptionsView } from "@/components/ma-subscriptions-view";
+import { isMaStudioMode } from "@/lib/access";
 import { addPackage, enrollStudent, payReceivable } from "@/lib/actions";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -15,7 +17,13 @@ import { isSubscriptionValid, needsRenew } from "@/lib/subscription";
 import { cn, formatVnd, localDayKey } from "@/lib/utils";
 import type { PayMethod } from "@/types";
 
+/** Đăng nhập MA → API (`/skus`, `/subscriptions`); demo → Dexie. */
 export default function SubscriptionsPage() {
+  if (isMaStudioMode()) return <MaSubscriptionsView />;
+  return <DemoSubscriptionsPage />;
+}
+
+function DemoSubscriptionsPage() {
   const { t } = useI18n();
   const plans = useLiveQuery(() => db.subscriptionPlans.toArray(), []) ?? [];
   const subscriptions = useLiveQuery(() => db.subscriptions.toArray(), []) ?? [];

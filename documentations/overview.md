@@ -1,15 +1,28 @@
-# Dolphin CRM FE
+# Overview — Dolphin CRM FE
 
-Local-first (demo vertical + Dexie). **MA Dance:** login API + `/tasks` qua CRM Laravel (`ma-tasks-api.md`); boss thêm `/staff` tạo TK (`ma-staff.md`). Accent `#5d5cc4` cho mọi lĩnh vực. Thanh dưới mobile là viên nổi.
+Product: **Dolphin Edu CRM**. Terminology: **Khóa** / **Buổi**. Accent `#5d5cc4`. Shell SSI-inspired — SoT `context/design-language.md`.
 
-Product: **Dolphin Edu CRM**. Terminology: **Khóa** / **Buổi**. Nền app tint lavender `#f6f5fc`, khối trắng bo 12–16px + bóng mềm, badge pill, bottom nav 5 mục. SoT: `context/design-language.md` (mục **Loading / API**: mọi thao tác gọi API phải `Button busy` / spinner ngay lúc bấm). `/tasks` bộ lọc drawer kiểu Google Calendar như `/schedule`. Students = chip + hàng avatar + drawer; Overview = lời chào + KPI + buổi sắp tới. **Ctrl+K / ⌘K** = Command Palette AI-style (giữa màn; Gợi ý nhanh / Hành động / Gần đây). Canonical: `/overview` `/revenue` `/collections` `/dolphin-ai`.
+## Chế độ
 
-`/tasks` drawer có tab hoạt động (Tất cả / Comment / Lịch sử).
+| | MA Dance | Demo |
+| --- | --- | --- |
+| Login | Username / password → `POST /crm/login` | PIN Dexie |
+| Data | Laravel CRM API (`crm-madance`) | IndexedDB |
+| Spec nghiệp vụ | Backend `context/crm/*` + docs này | Seed demo — không override MA |
 
-`npm run dev` → http://127.0.0.1:3014
+Staff MA mẫu: `boss` / `ma@2026` · `admin` (owner) · `e2e_*` roles — mật khẩu cùng `ma@2026` (xem báo cáo E2E).
 
-Live custom domain: https://crm.dolphin-software.io.vn/ (Pages root, không `basePath`). CI: `.github/workflows/deploy-pages.yml`.
+## Stack
 
-**Cache / app ghim màn hình chính:** GitHub Pages không cho set `Cache-Control` HTML. Build ghi `public/build-id.json` (SHA); client `BuildUpdateGuard` fetch `cache: no-store` khi mở/focus — đổi id thì `location.reload()`. Lần đầu ghim sau deploy mới có thể cần mở app 1 lần (hoặc xóa icon rồi Add to Home Screen lại).
+Next.js App Router · TypeScript · Tailwind + CSS tokens · Dexie (demo) · fetch JWT (MA).
 
-PIN: Boss `9999` · quản lý `1234` · lễ tân `1111` · giáo viên `2222` · Marketing `5555`. Phân quyền: `/settings/access` (`context/access.md`).
+`npm run dev` → http://127.0.0.1:3014  
+
+Live: https://crm.dolphin-software.io.vn/ (GitHub Pages root, không `basePath`). CI: `.github/workflows/deploy-pages.yml`.  
+`BuildUpdateGuard` + `public/build-id.json` chống cache PWA.
+
+## IA nhanh
+
+Quản lý (HV, khóa, buổi, GV, phòng, subscription) · Tuyển sinh (mid-course) · Tài chính · Vận hành (điểm danh, bảo lưu, task, đặt phòng, lịch quay) · Hệ thống (access, staff, guide).
+
+Chi tiết route: [pages.md](./pages.md). Context domain/flows: `../context/`.

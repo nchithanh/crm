@@ -23,7 +23,14 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import { canSeeMoney, canSeeNavHref } from "@/lib/access";
+import { canSeeMoney, canSeeNavHref, isMaStudioMode } from "@/lib/access";
+import { fetchMaClasses } from "@/lib/api/crm-classes";
+import { fetchMaCourses, type MaCourse } from "@/lib/api/crm-courses";
+import { fetchMaInstallments, type MaInstallment } from "@/lib/api/crm-finance";
+import { fetchMaRooms, type MaRoom } from "@/lib/api/crm-rooms";
+import { fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
+import { fetchMaTasks } from "@/lib/api/crm-tasks";
+import { fetchMaTeachers } from "@/lib/api/crm-teachers";
 import { loadCmdRecent, pushCmdRecent, type CmdKind, type CmdRecentItem } from "@/lib/command-recent";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
@@ -31,7 +38,13 @@ import { useI18n } from "@/lib/i18n";
 import { debtRemaining } from "@/lib/metrics";
 import { useAuthStore } from "@/stores/auth-store";
 import { cn } from "@/lib/utils";
-import type { Role } from "@/types";
+import type { Role, StudioClass, StudioTask, User } from "@/types";
+
+type PaletteStudent = { id: string; name: string; phone: string; parentPhone: string };
+type PaletteCourse = { id: string; name: string; style: string; code?: string };
+type PaletteClass = { id: string; name: string; day: string; start: string; index: number };
+type PaletteRoom = { id: string; name: string; floor: string };
+type PaletteTask = { id: string; title: string; note: string; dueDay: string; status: string };
 
 type Hit = {
   id: string;
@@ -150,31 +163,72 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const router = useRouter();
   const role = useAuthStore((s) => s.user?.role);
   const showMoney = canSeeMoney(role);
-  const studentsQ = useLiveQuery(() => db.students.toArray(), []);
-  const coursesQ = useLiveQuery(() => db.courses.toArray(), []);
-  const classesQ = useLiveQuery(() => db.classes.toArray(), []);
-  const usersQ = useLiveQuery(() => db.users.toArray(), []);
-  const roomsQ = useLiveQuery(() => db.rooms.toArray(), []);
-  const tasksQ = useLiveQuery(() => db.tasks.toArray(), []);
-  const leadsQ = useLiveQuery(() => db.leads.toArray(), []);
-  const installmentsQ = useLiveQuery(() => db.installments.toArray(), []);
-  const loading =
-    studentsQ === undefined ||
-    coursesQ === undefined ||
-    classesQ === undefined ||
-    usersQ === undefined ||
-    roomsQ === undefined ||
-    tasksQ === undefined ||
-    leadsQ === undefined ||
-    installmentsQ === undefined;
-  const students = studentsQ ?? [];
-  const courses = coursesQ ?? [];
-  const classes = classesQ ?? [];
-  const users = usersQ ?? [];
-  const rooms = roomsQ ?? [];
-  const tasks = tasksQ ?? [];
-  const leads = leadsQ ?? [];
-  const installments = installmentsQ ?? [];
+  const maMode = isMaStudioMode();
+
+  const studentsQ = useLiveQuery(() => (maMode ? [] : db.students.toArray()), [maMode]);
+  const coursesQ = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]);
+  const classesQ = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]);
+  const usersQ = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]);
+  const roomsQ = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]);
+  const tasksQ = useLiveQuery(() => (maMode ? [] : db.tasks.toArray()), [maMode]);
+  const leadsQ = useLiveQuery(() => (maMode ? [] : db.leads.toArray()), [maMode]);
+  const installmentsQ = useLiveQuery(() => (maMode ? [] : db.installments.toArray()), [maMode]);
+
+  const [maStudents, setMaStudents] = useState<PaletteStudent[]>([]);
+  const [maCourses, setMaCourses] = useState<PaletteCourse[]>([]);
+  const [maClasses, setMaClasses] = useState<PaletteClass[]>([]);
+  const [maTeachers, setMaTeachers] = useState<User[]>([]);
+  const [maRooms, setMaRooms] = useState<PaletteRoom[]>([]);
+  const [maTasks, setMaTasks] = useState<PaletteTask[]>([]);
+  const [maInstallments, setMaInstallments] = useState<MaInstallment[]>([]);
+  const [maLoading, setMaLoading] = useState(false);
+
+  const demoLoading =
+    !maMode &&
+    (studentsQ === undefined ||
+      coursesQ === undefined ||
+      classesQ === undefined ||
+      usersQ === undefined ||
+      roomsQ === undefined ||
+      tasksQ === undefined ||
+      leadsQ === undefined ||
+      installmentsQ === undefined);
+  const loading = maMode ? maLoading : demoLoading;
+
+  const students: PaletteStudent[] = maMode
+    ? maStudents
+    : (studentsQ ?? []).map((st) => ({
+        id: st.id,
+        name: st.name,
+        phone: st.phone,
+        parentPhone: st.parentPhone,
+      }));
+  const courses: PaletteCourse[] = maMode
+    ? maCourses
+    : (coursesQ ?? []).map((c) => ({ id: c.id, name: c.name, style: c.style, code: c.code }));
+  const classes: PaletteClass[] = maMode
+    ? maClasses
+    : (classesQ ?? []).map((cl) => ({
+        id: cl.id,
+        name: cl.name,
+        day: cl.day,
+        start: cl.start,
+        index: cl.index,
+      }));
+  const users = maMode ? maTeachers : (usersQ ?? []);
+  const rooms: PaletteRoom[] = maMode
+    ? maRooms
+    : (roomsQ ?? []).map((r) => ({ id: r.id, name: r.name, floor: r.floor }));
+  const tasks: PaletteTask[] = maMode
+    ? maTasks
+    : (tasksQ ?? []).map((tk) => ({
+        id: tk.id,
+        title: tk.title,
+        note: tk.note,
+        dueDay: tk.dueDay,
+        status: tk.status,
+      }));
+  const leads = maMode ? [] : (leadsQ ?? []);
 
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -194,6 +248,73 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   useEffect(() => {
+    if (!open || !maMode) return;
+    let cancelled = false;
+    setMaLoading(true);
+    void (async () => {
+      try {
+        const [st, co, cl, te, rm, tk, inst] = await Promise.all([
+          fetchMaStudents(),
+          fetchMaCourses(),
+          fetchMaClasses(),
+          fetchMaTeachers(),
+          fetchMaRooms(),
+          fetchMaTasks(),
+          showMoney ? fetchMaInstallments({ status: "open" }).catch(() => [] as MaInstallment[]) : Promise.resolve([] as MaInstallment[]),
+        ]);
+        if (cancelled) return;
+        setMaStudents(
+          st.map((s: MaStudent) => ({
+            id: s.id,
+            name: s.name,
+            phone: s.phone,
+            parentPhone: s.parentPhone,
+          })),
+        );
+        setMaCourses(
+          co.map((c: MaCourse) => ({ id: c.id, name: c.name, style: c.style, code: c.code })),
+        );
+        setMaClasses(
+          cl.map((c: StudioClass) => ({
+            id: c.id,
+            name: c.name,
+            day: c.day,
+            start: c.start,
+            index: c.index,
+          })),
+        );
+        setMaTeachers(te);
+        setMaRooms(rm.map((r: MaRoom) => ({ id: r.id, name: r.name, floor: r.floor || "" })));
+        setMaTasks(
+          tk.map((row: StudioTask) => ({
+            id: row.id,
+            title: row.title,
+            note: row.note || "",
+            dueDay: row.dueDay || "",
+            status: row.status,
+          })),
+        );
+        setMaInstallments(inst);
+      } catch {
+        if (!cancelled) {
+          setMaStudents([]);
+          setMaCourses([]);
+          setMaClasses([]);
+          setMaTeachers([]);
+          setMaRooms([]);
+          setMaTasks([]);
+          setMaInstallments([]);
+        }
+      } finally {
+        if (!cancelled) setMaLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, maMode, showMoney]);
+
+  useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -209,11 +330,17 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
   const debtStudents = useMemo(() => {
     const ids = new Set<string>();
-    for (const row of installments) {
-      if (debtRemaining(row) > 0) ids.add(row.studentId);
+    if (maMode) {
+      for (const row of maInstallments) {
+        if (row.remainingAmount > 0 && row.studentId) ids.add(row.studentId);
+      }
+    } else {
+      for (const row of installmentsQ ?? []) {
+        if (debtRemaining(row) > 0) ids.add(row.studentId);
+      }
     }
     return ids.size;
-  }, [installments]);
+  }, [maMode, maInstallments, installmentsQ]);
 
   const openLeads = useMemo(() => leads.filter((l) => l.stage === "new").length, [leads]);
 
@@ -331,7 +458,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       if (!matchText(`${st.name} ${st.phone} ${st.parentPhone}`, s)) continue;
       studentHits.push({
         id: `st-${st.id}`,
-        href: `/students/${st.id}`,
+        href: maMode ? `/students?q=${encodeURIComponent(st.name)}` : `/students/${st.id}`,
         title: st.name,
         hint: `${sh.paletteHintStudent}${st.phone ? ` · ${st.phone}` : ""}`,
         group: sh.paletteStudents,
@@ -344,10 +471,10 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
 
     const courseHits: Hit[] = [];
     for (const c of courses) {
-      if (!matchText(`${c.name} ${c.style}`, s)) continue;
+      if (!matchText(`${c.name} ${c.style} ${c.code ?? ""}`, s)) continue;
       courseHits.push({
         id: `co-${c.id}`,
-        href: `/courses/${c.id}`,
+        href: maMode && c.code ? `/courses/view/?code=${encodeURIComponent(c.code)}` : `/courses/${c.id}`,
         title: c.name,
         hint: c.style || sh.paletteCourses,
         group: sh.paletteCourses,
@@ -363,7 +490,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       if (!matchText(`${cl.name} ${cl.day} ${cl.start} ${cl.index}`, s)) continue;
       classHits.push({
         id: `cl-${cl.id}`,
-        href: `/classes/${cl.id}`,
+        href: maMode ? "/classes" : `/classes/${cl.id}`,
         title: cl.name || `#${cl.index}`,
         hint: `${sh.paletteClasses} · ${cl.day} ${cl.start}`,
         group: sh.paletteClasses,
@@ -380,7 +507,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       if (!matchText(`${u.name} ${u.phone} ${u.email}`, s)) continue;
       teacherHits.push({
         id: `te-${u.id}`,
-        href: `/teachers/${u.id}`,
+        href: maMode ? "/teachers" : `/teachers/${u.id}`,
         title: u.name,
         hint: sh.paletteHintTeacher,
         group: sh.paletteTeachers,
@@ -443,7 +570,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     if (navHits.length) blocks.push({ key: "nav", title: sh.paletteNav, items: navHits });
 
     return blocks;
-  }, [q, recent, suggestions, quickActions, students, courses, classes, users, rooms, tasks, role, lang, sh]);
+  }, [q, recent, suggestions, quickActions, students, courses, classes, users, rooms, tasks, role, lang, sh, maMode]);
 
   const flatRows = useMemo(() => {
     type Row =

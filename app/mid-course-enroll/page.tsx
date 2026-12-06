@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { MaMidCourseEnrollView } from "@/components/ma-mid-course-enroll-view";
 import { PromotionPicker } from "@/components/promotion-picker";
 import { Button, ctaOutline, ctaPrimary, inputClass } from "@/components/ui";
-import { canSeeMoney } from "@/lib/access";
+import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { createStudent, enrollMidCourse } from "@/lib/actions";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
@@ -18,6 +19,11 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 
 export default function MidEnrollPage() {
+  if (isMaStudioMode()) return <MaMidCourseEnrollView />;
+  return <DemoMidEnrollPage />;
+}
+
+function DemoMidEnrollPage() {
   const { lang, t } = useI18n();
   const steps = [t.enroll.stepStudent, t.enroll.stepCourse, t.enroll.stepCalc, t.enroll.stepConfirm];
   const seeMoney = canSeeMoney(useAuthStore((s) => s.user?.role));

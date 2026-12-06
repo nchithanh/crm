@@ -5,7 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { CalendarDays, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
-import { canManageShootSchedule, isMaStudioMode } from "@/lib/access";
+import { isMaStudioMode } from "@/lib/access";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -18,14 +18,16 @@ import {
   type ShootMonth,
   type ShootStatus,
 } from "@/lib/shoot-schedule-data";
+import { ensureShootSeed, isValidShootDate } from "@/lib/shoot-schedule-store";
+import { fetchMaShoots } from "@/lib/api/crm-shoot-schedule";
 import {
-  deleteShoot,
-  ensureShootSeed,
-  isValidShootDate,
-  saveShoot,
-  setShootStatus,
-} from "@/lib/shoot-schedule-store";
+  SHOOT_CHANGED_EVENT,
+  deleteShootAny,
+  saveShootAny,
+  setShootStatusAny,
+} from "@/lib/shoot-schedule-ops";
 import { cn } from "@/lib/utils";
+import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
 
 type Tab = "classes" | "schedule";
@@ -199,7 +201,7 @@ function ShootForm({
     setError("");
     setBusy(true);
     try {
-      const row = await saveShoot(
+      const row = await saveShootAny(
         initial?.id ?? null,
         {
           teacher,
@@ -429,7 +431,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date || selected.status === "done"}
-                    onClick={() => void setShootStatus(selected.id, "done")}
+                    onClick={() => void setShootStatusAny(selected.id, "done")}
                   >
                     {t.shoot.setDone}
                   </Button>
@@ -437,7 +439,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date || selected.status === "cancelled"}
-                    onClick={() => void setShootStatus(selected.id, "cancelled")}
+                    onClick={() => void setShootStatusAny(selected.id, "cancelled")}
                   >
                     {t.shoot.setCancel}
                   </Button>
@@ -445,7 +447,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date}
-                    onClick={() => void setShootStatus(selected.id, "unscheduled")}
+                    onClick={() => void setShootStatusAny(selected.id, "unscheduled")}
                   >
                     {t.shoot.setUnscheduled}
                   </Button>
@@ -464,7 +466,7 @@ function ShootDrawer({
                         setConfirmDelete(true);
                         return;
                       }
-                      void deleteShoot(selected.id);
+                      void deleteShootAny(selected.id);
                       onClose();
                     }}
                   >
@@ -486,7 +488,8 @@ export default function ShootSchedulePage() {
   const locale = lang === "en" ? "en-US" : "vi-VN";
   const role = useAuthStore((s) => s.user?.role);
   const maMode = isMaStudioMode();
-  const canEdit = !maMode && canManageShootSchedule(role);
+  // Quyền đọc/sửa theo ma trận (menu `shootSchedule`); boss luôn true. Subscribe để đổi ma trận cập nhật ngay.
+  const canEdit = useAccessStore((s) => s.hasNav(role, "shootSchedule"));
 
   const [tab, setTab] = useState<Tab>("classes");
   const [month, setMonth] = useState<ShootMonth>(12);
@@ -496,11 +499,36 @@ export default function ShootSchedulePage() {
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const [maShoots, setMaShoots] = useState<ClassShoot[]>([]);
+  const [maReload, setMaReload] = useState(0);
+
   useEffect(() => {
-    void ensureShootSeed();
+    if (!maMode) void ensureShootSeed();
+  }, [maMode]);
+
+  useEffect(() => {
+    const bump = () => setMaReload((n) => n + 1);
+    window.addEventListener(SHOOT_CHANGED_EVENT, bump);
+    return () => window.removeEventListener(SHOOT_CHANGED_EVENT, bump);
   }, []);
 
-  const allShoots = useLiveQuery(() => db.shootSchedules.toArray(), []) ?? [];
+  useEffect(() => {
+    if (!maMode || !canEdit) return;
+    let alive = true;
+    void fetchMaShoots()
+      .then((rows) => {
+        if (alive) setMaShoots(rows);
+      })
+      .catch(() => {
+        if (alive) setMaShoots([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [maMode, canEdit, maReload]);
+
+  const demoShoots = useLiveQuery(() => (maMode ? [] : db.shootSchedules.toArray()), [maMode]) ?? [];
+  const allShoots = maMode ? maShoots : demoShoots;
 
   const monthRows = useMemo(
     () => allShoots.filter((r) => r.month === month).sort(compareShoot),

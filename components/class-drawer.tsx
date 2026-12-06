@@ -6,32 +6,67 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
-import { canManageCatalog } from "@/lib/access";
+import { canCourseAction, canManageCatalog, isMaStudioMode } from "@/lib/access";
 import { cancelSession, setAttendance, updateSession } from "@/lib/actions";
+import { apiUpdateClass } from "@/lib/api/crm-classes";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { conflictLabel } from "@/lib/schedule";
 import { initials, roomWithBranch } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
-import type { AttendStatus } from "@/types";
+import type { AttendStatus, Branch, Course, Room, StudioClass, User } from "@/types";
 
-export function ClassDrawer({ classId, onClose }: { classId: string; onClose: () => void }) {
+export type ClassDrawerMaProps = {
+  classes: StudioClass[];
+  courses: Course[];
+  teachers: User[];
+  rooms: Room[];
+  branches: Branch[];
+  onReload: () => Promise<void>;
+};
+
+export function ClassDrawer({
+  classId,
+  onClose,
+  maData,
+}: {
+  classId: string;
+  onClose: () => void;
+  maData?: ClassDrawerMaProps;
+}) {
   const { t } = useI18n();
   const { leaving, requestClose } = useOverlayClose(onClose);
   const user = useAuthStore((s) => s.user);
-  const canEdit = canManageCatalog(user?.role);
-  const klass = useLiveQuery(() => db.classes.get(classId), [classId]);
-  const course = useLiveQuery(() => (klass ? db.courses.get(klass.courseId) : undefined), [klass?.courseId]);
-  const teachers = useLiveQuery(() => db.users.where("role").equals("teacher").toArray(), []) ?? [];
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const allClasses = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const roster = useLiveQuery(() => db.classStudents.where("classId").equals(classId).toArray(), [classId]) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
-  const attendance = useLiveQuery(() => db.attendance.where("classId").equals(classId).toArray(), [classId]) ?? [];
+  const maMode = isMaStudioMode();
+  const canEdit = maMode ? canCourseAction(user?.role, "edit") : canManageCatalog(user?.role);
+
+  const demoKlass = useLiveQuery(() => (maMode ? undefined : db.classes.get(classId)), [classId, maMode]);
+  const demoCourse = useLiveQuery(
+    () => (maMode || !demoKlass ? undefined : db.courses.get(demoKlass.courseId)),
+    [demoKlass?.courseId, maMode],
+  );
+  const demoTeachers = useLiveQuery(() => (maMode ? [] : db.users.where("role").equals("teacher").toArray()), [maMode]) ?? [];
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const demoAllClasses = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const roster = useLiveQuery(() => (maMode ? [] : db.classStudents.where("classId").equals(classId).toArray()), [classId, maMode]) ?? [];
+  const students = useLiveQuery(() => (maMode ? [] : db.students.toArray()), [maMode]) ?? [];
+  const attendance = useLiveQuery(() => (maMode ? [] : db.attendance.where("classId").equals(classId).toArray()), [classId, maMode]) ?? [];
+
+  const allClasses = maMode ? (maData?.classes ?? []) : demoAllClasses;
+  const klass = maMode ? (allClasses.find((c) => c.id === classId) ?? null) : demoKlass;
+  const course = maMode
+    ? (klass ? maData?.courses.find((c) => c.id === klass.courseId) : undefined)
+    : demoCourse;
+  const teachers = maMode ? (maData?.teachers ?? []) : demoTeachers;
+  const rooms = maMode ? (maData?.rooms ?? []) : demoRooms;
+  const branches = maMode ? (maData?.branches ?? []) : demoBranches;
 
   const [teacherId, setTeacherId] = useState("");
   const [roomId, setRoomId] = useState("");
+  const [day, setDay] = useState("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
   const [cancelReason, setCancelReason] = useState("");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,6 +75,9 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
     if (!klass) return;
     setTeacherId(klass.teacherId);
     setRoomId(klass.roomId || "");
+    setDay(klass.day);
+    setStart(klass.start);
+    setEnd(klass.end);
     setMsg("");
     setCancelReason("");
   }, [klass]);
@@ -53,13 +91,13 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
     if (!klass) return "";
     return conflictLabel(allClasses, {
       id: klass.id,
-      day: klass.day,
-      start: klass.start,
-      end: klass.end,
+      day: maMode ? (day || klass.day) : klass.day,
+      start: maMode ? (start || klass.start) : klass.start,
+      end: maMode ? (end || klass.end) : klass.end,
       teacherId: teacherId || klass.teacherId,
       roomId: roomId || klass.roomId,
     });
-  }, [allClasses, klass, teacherId, roomId]);
+  }, [allClasses, klass, teacherId, roomId, maMode, day, start, end]);
 
   if (klass === undefined) {
     return (
@@ -73,6 +111,25 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
   async function saveMeta() {
     if (!user?.id || !klass) return;
     setBusy(true);
+    setMsg("");
+    if (maMode) {
+      try {
+        await apiUpdateClass(klass.id, {
+          day: day || klass.day,
+          start: start || klass.start,
+          end: end || klass.end,
+          teacherId,
+          roomId,
+        });
+        await maData?.onReload();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : "Error");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const err = await updateSession({
       sessionId: klass.id,
       actorId: user.id,
@@ -86,6 +143,20 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
   async function doCancel() {
     if (!user?.id || !klass) return;
     setBusy(true);
+    setMsg("");
+    if (maMode) {
+      try {
+        await apiUpdateClass(klass.id, { status: "cancelled", note: cancelReason.trim() });
+        await maData?.onReload();
+        requestClose();
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : "Error");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     await cancelSession(klass.id, user.id, cancelReason);
     setBusy(false);
     requestClose();
@@ -98,6 +169,11 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
 
   const branchRooms = rooms.filter((r) => !klass.branchId || r.branchId === klass.branchId);
   const statusTone = klass.status === "cancelled" ? "danger" : klass.status === "completed" ? "neutral" : klass.status === "ongoing" ? "ok" : "info";
+  const courseHref = course
+    ? maMode
+      ? `/courses/view/?code=${encodeURIComponent(course.code || course.id)}`
+      : `/courses/${course.id}`
+    : "";
 
   return (
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
@@ -106,7 +182,7 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
             <div>
               <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">
                 {course ? (
-                  <Link href={`/courses/${course.id}`} className="text-[var(--brand-600)] hover:underline">{course.name}</Link>
+                  <Link href={courseHref} className="text-[var(--brand-600)] hover:underline">{course.name}</Link>
                 ) : t.nav.classes}
               </p>
               <h2 className="mt-1 text-base font-bold text-slate-900">#{klass.index} · {klass.day}</h2>
@@ -117,14 +193,16 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
               <X size={18} />
             </button>
           </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link href={`/classes/${klass.id}`} className="text-sm font-semibold text-[var(--brand-600)] hover:underline">
-              {t.common.next} →
-            </Link>
-            <Link href={`/attendance?class=${klass.id}`} className="inline-flex h-9 items-center rounded-xl bg-[var(--brand-500)] px-3 text-sm font-semibold text-white">
-              {t.nav.attendShort}
-            </Link>
-          </div>
+          {!maMode ? (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Link href={`/classes/${klass.id}`} className="text-sm font-semibold text-[var(--brand-600)] hover:underline">
+                {t.common.next} →
+              </Link>
+              <Link href={`/attendance?class=${klass.id}`} className="inline-flex h-9 items-center rounded-xl bg-[var(--brand-500)] px-3 text-sm font-semibold text-white">
+                {t.nav.attendShort}
+              </Link>
+            </div>
+          ) : null}
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4 text-sm">
@@ -136,8 +214,22 @@ export function ClassDrawer({ classId, onClose }: { classId: string; onClose: ()
           {canEdit && klass.status !== "cancelled" ? (
             <section className="space-y-3">
               <h3 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{t.common.teacher} / {t.common.room}</h3>
+              {maMode ? (
+                <div className="grid grid-cols-3 gap-2">
+                  <Field label={t.schedule.day}>
+                    <input type="date" className={inputClass} value={day} onChange={(e) => setDay(e.target.value)} />
+                  </Field>
+                  <Field label={t.schedule.start}>
+                    <input type="time" className={inputClass} value={start} onChange={(e) => setStart(e.target.value)} />
+                  </Field>
+                  <Field label={t.schedule.end}>
+                    <input type="time" className={inputClass} value={end} onChange={(e) => setEnd(e.target.value)} />
+                  </Field>
+                </div>
+              ) : null}
               <Field label={t.common.teacher}>
                 <select className={inputClass} value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
+                  <option value="">—</option>
                   {teachers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
               </Field>

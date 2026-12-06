@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import { ArrowLeftRight, Banknote, Wallet } from "lucide-react";
 import { Card, ctaOutline, ctaPrimary } from "@/components/ui";
 import {
@@ -21,7 +20,7 @@ import {
   watchDebts,
 } from "@/lib/finance/metrics";
 import { dateWindow } from "@/lib/finance/range";
-import { db } from "@/lib/db";
+import { useFinanceData } from "@/lib/finance/use-finance-data";
 import { debtRemaining } from "@/lib/metrics";
 import { useI18n } from "@/lib/i18n";
 import { formatVnd, localDayKey } from "@/lib/utils";
@@ -31,9 +30,7 @@ import { useStudioBranch } from "@/stores/branch-store";
 export default function FinanceOverviewPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const payments = useLiveQuery(() => db.payments.toArray(), []) ?? [];
-  const installments = useLiveQuery(() => db.installments.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
+  const { payments, installments, students } = useFinanceData();
   const { branchId } = useStudioBranch();
   const branch = branchId === "all" ? null : branchId;
   const range = useRangeState("month");

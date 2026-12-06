@@ -11,6 +11,7 @@ import {
   fetchMaCourseClasses,
   type MaCourse,
 } from "@/lib/api/crm-courses";
+import { fetchMaRooms } from "@/lib/api/crm-rooms";
 import { fetchMaBranches, fetchMaStaff } from "@/lib/api/crm-tasks";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -19,7 +20,7 @@ import { levelLabel } from "@/lib/rules";
 import { tabKeyFor } from "@/lib/tabs";
 import { cn, initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
-import type { Branch, Course, StudioClass, User } from "@/types";
+import type { Branch, Course, Room, StudioClass, User } from "@/types";
 
 const tabs = ["overview", "classes", "students", "teachers", "subscriptions"] as const;
 type Tab = (typeof tabs)[number];
@@ -56,7 +57,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     ) ?? [];
   const dexieUsers =
     useLiveQuery(() => (source.kind === "demo-id" ? db.users.toArray() : []), [source.kind]) ?? [];
-  const rooms =
+  const dexieRooms =
     useLiveQuery(() => (source.kind === "demo-id" ? db.rooms.toArray() : []), [source.kind]) ?? [];
   const dexieBranches =
     useLiveQuery(() => (source.kind === "demo-id" ? db.branches.toArray() : []), [source.kind]) ??
@@ -79,6 +80,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const [maClasses, setMaClasses] = useState<StudioClass[]>([]);
   const [maUsers, setMaUsers] = useState<User[]>([]);
   const [maBranches, setMaBranches] = useState<Branch[]>([]);
+  const [maRooms, setMaRooms] = useState<Room[]>([]);
   const [genOpen, setGenOpen] = useState(false);
   const [maTick, setMaTick] = useState(0);
 
@@ -86,14 +88,16 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     if (source.kind !== "ma-code" || !maCode) return;
     try {
       const c = await fetchMaCourseByCode(maCode);
-      const [cls, staff, branches] = await Promise.all([
+      const [cls, staff, branches, roomRows] = await Promise.all([
         fetchMaCourseClasses(c.id),
         fetchMaStaff(),
         fetchMaBranches(),
+        fetchMaRooms({ includeInactive: true }).catch(() => []),
       ]);
       setMaCourse(c);
       setMaClasses(cls);
       setMaUsers(staff);
+      setMaRooms(roomRows);
       setMaBranches(
         branches.map((b) => ({
           id: b.id,
@@ -117,6 +121,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const classes = source.kind === "ma-code" ? maClasses : dexieClasses;
   const users = source.kind === "ma-code" ? maUsers : dexieUsers;
   const branches = source.kind === "ma-code" ? maBranches : dexieBranches;
+  const rooms = source.kind === "ma-code" ? maRooms : dexieRooms;
   const teachers = source.kind === "ma-code" ? (maCourse?.teachers ?? []) : dexieTeachers;
   const isMa = source.kind === "ma-code";
 
@@ -190,7 +195,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
             <Badge tone={course.active ? "ok" : "warn"}>{course.active ? t.pages.open : t.pages.pausedCourse}</Badge>
             {isMa && course.code ? <Badge tone="neutral">{course.code}</Badge> : null}
             {branch ? <Badge tone="info">{branch.name}</Badge> : null}
-            {room ? <Badge>{room.name}</Badge> : <Badge tone="neutral">No default room</Badge>}
+            {room ? <Badge>{room.name}</Badge> : <Badge tone="neutral">{t.catalog.noDefaultRoom}</Badge>}
             {renewSoon.length > 0 ? <Badge tone="danger">Renew {renewSoon.length}</Badge> : null}
           </div>
         </div>

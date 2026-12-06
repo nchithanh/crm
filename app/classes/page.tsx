@@ -5,8 +5,10 @@ import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ClassDrawer } from "@/components/class-drawer";
 import { Badge, inputClass } from "@/components/ui";
+import { isMaStudioMode } from "@/lib/access";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
 import { localDayKey, roomWithBranch } from "@/lib/utils";
 import { useStudioBranch } from "@/stores/branch-store";
@@ -14,13 +16,27 @@ import type { ClassStatus } from "@/types";
 
 export default function ClassesPage() {
   const { t } = useI18n();
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const classStudents = useLiveQuery(() => db.classStudents.toArray(), []) ?? [];
-  const courseTeachers = useLiveQuery(() => db.courseTeachers.toArray(), []) ?? [];
+  const maMode = isMaStudioMode();
+  const maData = useMaCatalogData();
+
+  const demoClasses = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const demoCourses = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]) ?? [];
+  const demoUsers = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]) ?? [];
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const classStudents = useLiveQuery(() => (maMode ? [] : db.classStudents.toArray()), [maMode]) ?? [];
+  const demoCourseTeachers = useLiveQuery(() => (maMode ? [] : db.courseTeachers.toArray()), [maMode]) ?? [];
+
+  const classes = maMode ? maData.classes : demoClasses;
+  const courses = maMode ? maData.courses : demoCourses;
+  const users = maMode ? maData.teachers : demoUsers;
+  const rooms = maMode ? maData.rooms : demoRooms;
+  const branches = maMode ? maData.branches : demoBranches;
+  const courseTeachers = useMemo(
+    () => (maMode ? maData.courses.flatMap((c) => c.teachers) : demoCourseTeachers),
+    [maMode, maData.courses, demoCourseTeachers],
+  );
+
   const { branchId } = useStudioBranch();
   const [q, setQ] = useState("");
   const [courseId, setCourseId] = useState("all");
@@ -67,7 +83,9 @@ export default function ClassesPage() {
           <h1 className="crm-page-title">{t.pages.classes}</h1>
           <p className="mt-1 text-sm text-slate-500">{fill(t.pages.classCount, { n: rows.length })}</p>
         </div>
-        <Link href="/schedule" className="text-sm font-semibold text-[var(--brand-600)] hover:underline">{t.nav.schedule}</Link>
+        {!maMode ? (
+          <Link href="/schedule" className="text-sm font-semibold text-[var(--brand-600)] hover:underline">{t.nav.schedule}</Link>
+        ) : null}
       </div>
 
       <div className="mt-4 grid gap-2 md:grid-cols-3 xl:grid-cols-6">
@@ -97,7 +115,24 @@ export default function ClassesPage() {
         <input type="date" className={inputClass} value={toDay} onChange={(e) => setToDay(e.target.value)} aria-label={t.pages.toDay} />
       </div>
 
-      {openId ? <ClassDrawer classId={openId} onClose={() => setOpenId(null)} /> : null}
+      {openId ? (
+        <ClassDrawer
+          classId={openId}
+          onClose={() => setOpenId(null)}
+          maData={
+            maMode
+              ? {
+                  classes: maData.classes,
+                  courses: maData.courses,
+                  teachers: maData.teachers,
+                  rooms: maData.rooms,
+                  branches: maData.branches,
+                  onReload: maData.reload,
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       <div className="mt-4 overflow-auto rounded-xl border border-[var(--border)] bg-[var(--card)]">
         <table className="w-full min-w-[900px] text-sm">
@@ -121,6 +156,11 @@ export default function ClassesPage() {
                 .filter((name): name is string => Boolean(name));
               const room = rooms.find((r) => r.id === c.roomId);
               const seated = classStudents.filter((cs) => cs.classId === c.id).length;
+              const courseHref = course
+                ? maMode
+                  ? `/courses/view/?code=${encodeURIComponent(course.code || course.id)}`
+                  : `/courses/${course.id}`
+                : "";
               return (
                 <tr
                   key={c.id}
@@ -133,12 +173,12 @@ export default function ClassesPage() {
                   </td>
                   <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                     {course ? (
-                      <Link href={`/courses/${course.id}`} className="text-[var(--brand-600)] hover:underline">{course.name}</Link>
+                      <Link href={courseHref} className="text-[var(--brand-600)] hover:underline">{course.name}</Link>
                     ) : "—"}
                   </td>
                   <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                     {teacher ? (
-                      <Link href={`/teachers/${teacher.id}`} className="text-[var(--brand-600)] hover:underline">{teacher.name}</Link>
+                      <Link href={maMode ? `/teachers?teacher=${teacher.id}` : `/teachers/${teacher.id}`} className="text-[var(--brand-600)] hover:underline">{teacher.name}</Link>
                     ) : "—"}
                     {assistants.length > 0 ? <p className="text-xs text-slate-500">{assistants.join(", ")}</p> : null}
                   </td>

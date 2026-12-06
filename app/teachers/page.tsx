@@ -6,10 +6,12 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { TeacherDrawer } from "@/components/teacher-drawer";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
-import { canManageCatalog, canSeeContact } from "@/lib/access";
+import { canManageCatalog, canSeeContact, isMaStudioMode } from "@/lib/access";
 import { createTeacher, updateTeacher } from "@/lib/actions";
+import { apiCreateTeacher, apiUpdateTeacher } from "@/lib/api/crm-teachers";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
 import { levelLabel } from "@/lib/rules";
 import { cn, initials, localDayKey } from "@/lib/utils";
@@ -43,14 +45,22 @@ function statusTone(status: TeacherStatus): "ok" | "warn" | "neutral" {
 
 export default function TeachersPage() {
   const { t } = useI18n();
-  const canEdit = canManageCatalog(useAuthStore((s) => s.user?.role));
-  const seeContact = canSeeContact(useAuthStore((s) => s.user?.role));
-  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
-  const sessions = useLiveQuery(() => db.classes.toArray(), []) ?? [];
+  const role = useAuthStore((s) => s.user?.role);
+  const maMode = isMaStudioMode();
+  const canEdit = maMode ? (role === "boss" || role === "owner") : canManageCatalog(role);
+  const seeContact = canSeeContact(role);
+  const maData = useMaCatalogData();
+  const demoUsers = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const demoClasses = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const demoCourses = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]) ?? [];
+  const students = useLiveQuery(() => (maMode ? [] : db.students.toArray()), [maMode]) ?? [];
+
+  const users = maMode ? maData.teachers : demoUsers;
+  const branches = maMode ? maData.branches : demoBranches;
+  const classes = maMode ? maData.classes : demoClasses;
+  const courses = maMode ? maData.courses : demoCourses;
+  const sessions = classes;
   const { branchId } = useStudioBranch();
   const [q, setQ] = useState("");
   const [style, setStyle] = useState("all");
@@ -225,11 +235,23 @@ export default function TeachersPage() {
           teacherId={openId}
           onClose={() => setOpenId(null)}
           onEdit={canEdit ? openEdit : undefined}
+          maData={
+            maMode
+              ? {
+                  teachers: maData.teachers,
+                  branches: maData.branches,
+                  classes: maData.classes,
+                  courses: maData.courses,
+                  rooms: maData.rooms,
+                }
+              : undefined
+          }
         />
       ) : null}
 
       {formMode ? (
         <TeacherFormDrawer
+          maMode={maMode}
           teacher={formMode === "edit" ? editing : undefined}
           branches={branches}
           styleOptions={styleOptions}
@@ -237,6 +259,7 @@ export default function TeachersPage() {
           onSaved={(id) => {
             setFormMode(null);
             setEditId(null);
+            if (maMode) void maData.reload();
             setOpenId(id);
           }}
         />
@@ -246,12 +269,14 @@ export default function TeachersPage() {
 }
 
 function TeacherFormDrawer({
+  maMode,
   teacher,
   branches,
   styleOptions,
   onClose,
   onSaved,
 }: {
+  maMode: boolean;
   teacher?: User;
   branches: { id: string; name: string }[];
   styleOptions: string[];
@@ -262,8 +287,11 @@ function TeacherFormDrawer({
   const [name, setName] = useState(teacher?.name ?? "");
   const [phone, setPhone] = useState(teacher?.phone ?? "");
   const [email, setEmail] = useState(teacher?.email ?? "");
+  const [username, setUsername] = useState(teacher?.email ?? "");
+  const [password, setPassword] = useState("");
   const [branchId, setBranchId] = useState(teacher?.branchId ?? branches[0]?.id ?? "");
   const [styles, setStyles] = useState<string[]>(teacher?.styles ?? []);
+  const [customStyle, setCustomStyle] = useState("");
   const [levels, setLevels] = useState<Level[]>(teacher?.levels ?? []);
   const [teacherStatus, setTeacherStatus] = useState<TeacherStatus>(teacher?.teacherStatus ?? "active");
   const [note, setNote] = useState(teacher?.note ?? "");
@@ -283,13 +311,62 @@ function TeacherFormDrawer({
     setStyles((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]));
   }
 
+  function addCustomStyle() {
+    const v = customStyle.trim();
+    if (!v) return;
+    if (!styles.includes(v)) setStyles((cur) => [...cur, v]);
+    setCustomStyle("");
+  }
+
   function toggleLevel(l: Level) {
     setLevels((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
   }
 
   async function save() {
+    if (busy) return;
     setBusy(true);
     setError("");
+    if (maMode) {
+      try {
+        if (teacher) {
+          const updated = await apiUpdateTeacher({
+            id: teacher.id,
+            name,
+            phone,
+            branchId,
+            styles,
+            levels,
+            teacherStatus,
+            note,
+          });
+          onSaved(updated.id);
+        } else {
+          if (!name.trim() || !username.trim() || password.length < 6) {
+            setError(t.teachers.needFields);
+            setBusy(false);
+            return;
+          }
+          const created = await apiCreateTeacher({
+            name,
+            username,
+            password,
+            phone,
+            branchId,
+            styles,
+            levels,
+            teacherStatus,
+            note,
+          });
+          onSaved(created.id);
+        }
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t.teachers.needFields);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const payload = {
       name,
       phone,
@@ -320,6 +397,8 @@ function TeacherFormDrawer({
     onSaved(teacher?.id ?? code);
   }
 
+  const allStyles = [...new Set([...styleOptions, ...styles])];
+
   return (
     <div className="fixed inset-0 z-[60] flex justify-end">
       <button type="button" className="absolute inset-0 bg-slate-900/40" aria-label={t.common.close} onClick={onClose} />
@@ -334,21 +413,34 @@ function TeacherFormDrawer({
           <Field label={t.teachers.name}>
             <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
+          {maMode && !teacher ? (
+            <>
+              <Field label="Username">
+                <input className={inputClass} value={username} onChange={(e) => setUsername(e.target.value)} />
+              </Field>
+              <Field label="Password (≥ 6)">
+                <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            </>
+          ) : null}
           <Field label={t.catalog.phone}>
             <input className={inputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
           </Field>
-          <Field label="Email">
-            <input className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
+          {!maMode ? (
+            <Field label="Email">
+              <input className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+          ) : null}
           <Field label={t.common.branch}>
             <select className={inputClass} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+              {maMode ? <option value="">—</option> : null}
               {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
           </Field>
           <div>
             <p className="text-sm text-slate-500">{t.teachers.styles}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              {styleOptions.map((s) => (
+              {allStyles.map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -361,8 +453,25 @@ function TeacherFormDrawer({
                   {s}
                 </button>
               ))}
-              {styleOptions.length === 0 ? <p className="text-sm text-slate-400">—</p> : null}
+              {allStyles.length === 0 ? <p className="text-sm text-slate-400">—</p> : null}
             </div>
+            {maMode ? (
+              <div className="mt-2 flex gap-2">
+                <input
+                  className={inputClass}
+                  placeholder="Hip-hop, K-pop…"
+                  value={customStyle}
+                  onChange={(e) => setCustomStyle(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addCustomStyle();
+                    }
+                  }}
+                />
+                <Button type="button" variant="outline" onClick={addCustomStyle}>+</Button>
+              </div>
+            ) : null}
           </div>
           <div>
             <p className="text-sm text-slate-500">{t.teachers.levels}</p>
@@ -390,9 +499,11 @@ function TeacherFormDrawer({
           <Field label={t.teachers.note}>
             <textarea className={`${inputClass} h-20 py-2`} value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>
-          <Field label={t.teachers.pin}>
-            <input className={inputClass} inputMode="numeric" maxLength={4} placeholder={t.teachers.pinPh} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
-          </Field>
+          {!maMode ? (
+            <Field label={t.teachers.pin}>
+              <input className={inputClass} inputMode="numeric" maxLength={4} placeholder={t.teachers.pinPh} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+            </Field>
+          ) : null}
           {error ? <p className="text-sm text-rose-700">{error}</p> : null}
         </div>
         <footer className="flex gap-2 border-t border-[var(--border)] px-5 py-4">
