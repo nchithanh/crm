@@ -83,8 +83,26 @@ function isMaFinancePath(pathname: string): AccessNavKey | null {
   return null;
 }
 
+function isMaOverviewPath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/" || path === "/overview";
+}
+
+function isMaSchedulePath(pathname: string) {
+  const path = normalizePath(pathname);
+  return path === "/schedule" || path.startsWith("/schedule/");
+}
+
 /** Path MA được phép theo role. */
 export function isMaAllowedPath(pathname: string, role?: Role) {
+  if (isMaOverviewPath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "overview");
+  }
+  if (isMaSchedulePath(pathname)) {
+    if (role === "boss") return true;
+    return useAccessStore.getState().hasNav(role, "schedule");
+  }
   if (isMaTasksPath(pathname)) return true;
   if (isMaStaffPath(pathname) && role === "boss") return true;
   if (isMaAccessPath(pathname)) {
@@ -356,7 +374,11 @@ export function canSeeTab(role: Role | undefined, key: TabKey) {
 /** Trang về khi role không vào được path hiện tại. */
 export function homePathForRole(role: Role | undefined) {
   if (!role) return "/login";
-  if (isMaStudioMode()) return "/tasks";
+  if (isMaStudioMode()) {
+    if (role === "boss" || useAccessStore.getState().hasNav(role, "overview")) return "/overview";
+    if (useAccessStore.getState().hasNav(role, "schedule")) return "/schedule";
+    return "/tasks";
+  }
   for (const key of ACCESS_NAV_KEYS) {
     if (key === "access") continue;
     if (!useAccessStore.getState().hasNav(role, key)) continue;

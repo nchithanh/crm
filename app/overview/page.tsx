@@ -24,9 +24,13 @@ import {
   YAxis,
 } from "recharts";
 import { FeeRemindButton } from "@/components/finance/fee-reminders";
-import { canSeeMoney } from "@/lib/access";
+import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
+import { useFinanceData } from "@/lib/finance/use-finance-data";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
+import { useMaTasksData } from "@/lib/hooks/use-ma-tasks-data";
 import { debtRemaining } from "@/lib/metrics";
+import { useHoldsData } from "@/lib/ops/use-holds-data";
 import { levelLabel } from "@/lib/rules";
 import { cn, formatVnd, initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
@@ -34,7 +38,7 @@ import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
 import { useStudioBranch } from "@/stores/branch-store";
 import type { LucideIcon } from "lucide-react";
-import type { StudioTask } from "@/types";
+import type { Attendance, Hold, Lead, StudioTask } from "@/types";
 
 type Period = "today" | "d7" | "d30" | "month";
 
@@ -199,31 +203,54 @@ export default function DashboardPage() {
   const role = user?.role;
   const userName = user?.name ?? "";
   const showMoney = canSeeMoney(role);
-  const branches = useLiveQuery(() => db.branches.toArray());
-  const students = useLiveQuery(() => db.students.toArray());
-  const sessions = useLiveQuery(() => db.classes.toArray());
-  const courses = useLiveQuery(() => db.courses.toArray());
-  const classes = useLiveQuery(() => db.classes.toArray());
-  const rooms = useLiveQuery(() => db.rooms.toArray());
-  const users = useLiveQuery(() => db.users.toArray());
-  const payments = useLiveQuery(() => db.payments.toArray());
-  const receivables = useLiveQuery(() => db.installments.toArray());
-  const attendance = useLiveQuery(() => db.attendance.toArray());
-  const holds = useLiveQuery(() => db.holds.toArray());
-  const leads = useLiveQuery(() => db.leads.toArray());
-  const classStudents = useLiveQuery(() => db.classStudents.toArray());
-  const tasks = useLiveQuery(() => db.tasks.toArray(), []) ?? [];
-  const audits = useLiveQuery(() => Promise.resolve([] as { id: string; day: string; text: string; sessionId?: string }[]), []) ?? []
-  const settings = useLiveQuery(() => db.settings.toCollection().first());
+  const maMode = isMaStudioMode();
+  const maCatalog = useMaCatalogData();
+  const finance = useFinanceData();
+  const maTasks = useMaTasksData(maMode);
+  const holdsData = useHoldsData();
+
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]);
+  const demoStudents = useLiveQuery(() => (maMode ? [] : db.students.toArray()), [maMode]);
+  const demoSessions = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]);
+  const demoCourses = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]);
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]);
+  const demoUsers = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]);
+  const demoPayments = useLiveQuery(() => (maMode ? [] : db.payments.toArray()), [maMode]);
+  const demoReceivables = useLiveQuery(() => (maMode ? [] : db.installments.toArray()), [maMode]);
+  const demoAttendance = useLiveQuery(() => (maMode ? [] : db.attendance.toArray()), [maMode]);
+  const demoHolds = useLiveQuery(() => (maMode ? [] : db.holds.toArray()), [maMode]);
+  const demoLeads = useLiveQuery(() => (maMode ? [] : db.leads.toArray()), [maMode]);
+  const demoClassStudents = useLiveQuery(() => (maMode ? [] : db.classStudents.toArray()), [maMode]);
+  const demoTasks = useLiveQuery(() => (maMode ? [] : db.tasks.toArray()), [maMode]) ?? [];
+  const demoSettings = useLiveQuery(() => (maMode ? undefined : db.settings.toCollection().first()), [maMode]);
+
+  const branches = maMode ? maCatalog.branches : demoBranches;
+  const students = maMode ? finance.students : demoStudents;
+  const sessions = maMode ? maCatalog.classes : demoSessions;
+  const courses = maMode ? maCatalog.courses : demoCourses;
+  const classes = sessions;
+  const rooms = maMode ? maCatalog.rooms : demoRooms;
+  const users = maMode ? maCatalog.teachers : demoUsers;
+  const payments = maMode ? finance.payments : demoPayments;
+  const receivables = maMode ? finance.installments : demoReceivables;
+  const attendance: Attendance[] = maMode ? [] : (demoAttendance ?? []);
+  const holds: Hold[] = maMode ? holdsData.views.map((v) => v.hold) : (demoHolds ?? []);
+  const leads: Lead[] = maMode ? [] : (demoLeads ?? []);
+  const classStudents = maMode ? [] : (demoClassStudents ?? []);
+  const tasks: StudioTask[] = maMode ? maTasks.tasks : demoTasks;
+  const audits: { id: string; day: string; text: string; sessionId?: string }[] = [];
+  const settings = maMode ? { name: "Ma Dance Studio" } : demoSettings;
   const { branchId } = useStudioBranch();
   const [aiOpen, setAiOpen] = useState(false);
 
-  const ready = Boolean(
-    branches && students && sessions && courses && classes && rooms && users && payments && receivables && attendance && holds && leads && classStudents && audits,
-  );
+  const ready = maMode
+    ? !maCatalog.loading
+    : Boolean(
+        branches && students && sessions && courses && classes && rooms && users && payments && receivables && demoAttendance && demoHolds && demoLeads && demoClassStudents,
+      );
 
   const model = useMemo(() => {
-    if (!branches || !students || !sessions || !courses || !classes || !rooms || !users || !payments || !receivables || !attendance || !holds || !leads || !classStudents || !audits) {
+    if (!branches || !students || !sessions || !courses || !classes || !rooms || !users || !payments || !receivables) {
       return null;
     }
     const today = localDayKey();
@@ -611,7 +638,7 @@ export default function DashboardPage() {
         <Link href={card.href} className="min-w-0 flex-1">{inner}</Link>
         {card.feeRemind ? (
           <div className="mt-1.5 border-t border-[var(--border)] pt-1.5">
-            <FeeRemindButton />
+            {!maMode ? <FeeRemindButton /> : null}
           </div>
         ) : null}
       </div>
@@ -663,7 +690,7 @@ export default function DashboardPage() {
             : t.dash.title}
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          {settings?.name || "Edu Dance"} · {t.common.sample}
+          {settings?.name || "Edu Dance"}{maMode ? null : <> · {t.common.sample}</>}
           <span className="mx-1.5 text-slate-300">·</span>
           <span className="text-slate-400">{t.dash.searchHint}</span>
         </p>

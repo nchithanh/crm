@@ -15,7 +15,6 @@ import {
   LogOut,
   Receipt,
   Search,
-  Settings2,
   Sparkles,
   UserPlus,
   Users,
@@ -57,17 +56,19 @@ type MobileItem = {
 
 function mobileForRole(role: Role | undefined): MobileItem[] {
   if (isMaStudioMode()) {
-    const items: MobileItem[] = [{ href: "/tasks", key: "tasks", icon: ListTodo }];
+    const items: MobileItem[] = [];
+    if (role === "boss" || useAccessStore.getState().hasNav(role, "overview")) {
+      items.push({ href: "/overview", key: "overview", icon: LayoutDashboard });
+    }
+    items.push({ href: "/tasks", key: "tasks", icon: ListTodo });
     if (role === "boss" || useAccessStore.getState().hasNav(role, "courses")) {
       items.push({ href: "/courses", key: "courses", icon: BookOpen });
     }
     if (role === "boss") {
       items.push({ href: "/staff", key: "staff", icon: UserPlus });
     }
-    if (role === "boss" || useAccessStore.getState().hasNav(role, "access")) {
-      items.push({ href: "/settings/access", key: "access", icon: Settings2 });
-    }
-    return items;
+    // Tab 5 luôn là Menu; Phân quyền / hệ thống vào qua /menu.
+    return [...items.slice(0, 4), { href: "/menu", key: "menu", icon: LayoutGrid }];
   }
   if (role === "teacher") {
     return [
@@ -431,12 +432,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <aside className="hidden h-full w-[260px] shrink-0 flex-col border-r border-white/10 bg-[#030a12] lg:flex">
         <NavPanel showBrand />
       </aside>
-      <div
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col max-lg:transition-[padding] max-lg:duration-200",
-          navHidden ? "max-lg:pt-0" : "max-lg:pt-[48px]",
-        )}
-      >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col max-lg:pt-[48px]">
         <header className={cn("z-30 hidden shrink-0 items-center gap-2 overflow-visible px-5 py-2.5 pr-6 lg:flex", path === "/overview" ? "bg-[var(--card)]" : "bg-[var(--background)]")}>
           <button
             type="button"

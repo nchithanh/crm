@@ -6,9 +6,11 @@ import { ListFilter } from "lucide-react";
 import { ClassDrawer } from "@/components/class-drawer";
 import { ScheduleFilterDrawer, type ScheduleFilterSelection } from "@/components/schedule-filter-drawer";
 import { Button, inputClass } from "@/components/ui";
-import { canEditSchedule } from "@/lib/access";
+import { canEditSchedule, isMaStudioMode } from "@/lib/access";
 import { addOneOffSession, moveSession, syncSessionClock } from "@/lib/actions";
+import { apiUpdateClass } from "@/lib/api/crm-classes";
 import { db } from "@/lib/db";
+import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { sessionStatusLabel } from "@/lib/labels";
 import { levelLabel } from "@/lib/rules";
 import {
@@ -26,7 +28,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn, localDayKey, roomWithBranch, weekdayLabel, weekdayShort } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
-import type { ClassSession, SessionStatus } from "@/types";
+import type { SessionStatus } from "@/types";
 
 const HOUR_ROWS = Array.from({ length: GRID_END - GRID_START }, (_, i) => GRID_START + i);
 
@@ -73,13 +75,23 @@ export default function SchedulePage() {
   const { lang, t } = useI18n();
   const user = useAuthStore((s) => s.user);
   const canEdit = canEditSchedule(user?.role);
-  const sessions = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const rooms = useLiveQuery(() => db.rooms.toArray(), []) ?? [];
-  const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
-  const classes = useLiveQuery(() => db.classes.toArray(), []) ?? [];
-  const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
+  const maMode = isMaStudioMode();
+  const maData = useMaCatalogData();
+
+  const demoSessions = useLiveQuery(() => (maMode ? [] : db.classes.toArray()), [maMode]) ?? [];
+  const demoCourses = useLiveQuery(() => (maMode ? [] : db.courses.toArray()), [maMode]) ?? [];
+  const demoBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const demoRooms = useLiveQuery(() => (maMode ? [] : db.rooms.toArray()), [maMode]) ?? [];
+  const demoUsers = useLiveQuery(() => (maMode ? [] : db.users.toArray()), [maMode]) ?? [];
+  const demoStudents = useLiveQuery(() => (maMode ? [] : db.students.toArray()), [maMode]) ?? [];
+
+  const sessions = maMode ? maData.classes : demoSessions;
+  const courses = maMode ? maData.courses : demoCourses;
+  const branches = maMode ? maData.branches : demoBranches;
+  const rooms = maMode ? maData.rooms : demoRooms;
+  const users = maMode ? maData.teachers : demoUsers;
+  const classes = sessions;
+  const students = demoStudents;
   const [mode, setMode] = useState<"week" | "month">("week");
   const [group, setGroup] = useState<Group>("day");
   const [weekOffset, setWeekOffset] = useState(0);
@@ -214,6 +226,22 @@ export default function SchedulePage() {
       setNotice(clash);
       return;
     }
+    if (maMode) {
+      try {
+        await apiUpdateClass(session.id, {
+          day: col.day,
+          start,
+          end,
+          teacherId: nextTeacher,
+          roomId: nextRoom,
+        });
+        await maData.reload();
+        setNotice("");
+      } catch (err) {
+        setNotice(err instanceof Error ? err.message : "Không dời được buổi.");
+      }
+      return;
+    }
     const error = await moveSession({
       sessionId: session.id,
       actorId: user.id,
@@ -233,7 +261,7 @@ export default function SchedulePage() {
     const header = ["Ngày", "Bắt đầu", "Kết thúc", "Khóa", "Level", "Giáo viên", "Phòng", "Chi nhánh", "Sĩ số", "Trạng thái"];
     const lines = rows.map((s) => {
       const course = courses.find((c) => c.id === s.courseId);
-      const cap = classes.find((c) => c.id === s.classId)?.capacity ?? 0;
+      const cap = classes.find((c) => c.id === s.id)?.capacity ?? s.capacity ?? 0;
       return [
         s.day,
         s.start,
@@ -258,12 +286,17 @@ export default function SchedulePage() {
     setWeekOffset(0);
     setMonthOffset(0);
     setFocusDay(today);
+    if (maMode) {
+      await maData.reload();
+      setNotice("Đã tải lại lịch từ server.");
+      return;
+    }
     await syncSessionClock();
     setNotice("Đã đồng bộ trạng thái theo hôm nay.");
   }
 
   async function createSession() {
-    if (!user) return;
+    if (!user || maMode) return;
     const error = await addOneOffSession({ actorId: user.id, ...draft });
     setNotice(error);
     if (!error) setCreating(false);
@@ -289,7 +322,7 @@ export default function SchedulePage() {
           </span>
           <Button variant={mode === "week" ? "primary" : "outline"} onClick={() => setMode("week")}>{t.schedule.week}</Button>
           <Button variant={mode === "month" ? "primary" : "outline"} onClick={() => setMode("month")}>{t.schedule.month}</Button>
-          {canEdit ? <Button variant="outline" onClick={() => { setDraft((d) => ({ ...d, courseId: d.courseId || courses[0]?.id || "", teacherId: d.teacherId || teachers[0]?.id || "", roomId: d.roomId || rooms[0]?.id || "", day: focusDay })); setCreating(true); }}>{t.schedule.create}</Button> : null}
+          {canEdit && !maMode ? <Button variant="outline" onClick={() => { setDraft((d) => ({ ...d, courseId: d.courseId || courses[0]?.id || "", teacherId: d.teacherId || teachers[0]?.id || "", roomId: d.roomId || rooms[0]?.id || "", day: focusDay })); setCreating(true); }}>{t.schedule.create}</Button> : null}
           <Button variant="ghost" onClick={exportCsv}>{t.schedule.export}</Button>
           <Button variant="ghost" onClick={() => void syncView()}>{t.schedule.sync}</Button>
         </div>
@@ -505,7 +538,24 @@ export default function SchedulePage() {
         />
       ) : null}
 
-      {openId ? <ClassDrawer classId={openId} onClose={() => setOpenId(null)} /> : null}
+      {openId ? (
+        <ClassDrawer
+          classId={openId}
+          onClose={() => setOpenId(null)}
+          maData={
+            maMode
+              ? {
+                  classes: maData.classes,
+                  courses: maData.courses,
+                  teachers: maData.teachers,
+                  rooms: maData.rooms,
+                  branches: maData.branches,
+                  onReload: maData.reload,
+                }
+              : undefined
+          }
+        />
+      ) : null}
     </div>
   );
 }

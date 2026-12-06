@@ -275,7 +275,7 @@ export default function LoginPage() {
               setSigningIn(true);
               try {
                 await loginWithMaCredentials(username, password);
-                router.replace("/tasks");
+                router.replace("/overview");
               } catch (err) {
                 const message = err instanceof Error ? err.message : "";
                 if (message === "bad-credentials") setError(t.login.badCredentials);
