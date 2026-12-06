@@ -2,6 +2,10 @@
 
 ## 2026-12-07
 
+- **MA · `/menu` parity demo:** bỏ lưới phẳng; cùng user card · chi nhánh (API) · tab Quản lý/Hỗ trợ · section theo nhóm nav · Hỗ trợ Zalo + logout; boss thêm tile Tài khoản.
+- **Mobile chrome · hết giật scroll:** bỏ đổi `padding-top` theo `navHidden` — luôn giữ `pt-[48px]` cho thanh search cố định; search/bottom vẫn ẩn bằng `transform`.
+- **MA · Bottom tab 5 = Menu:** bỏ tab «Phân quyền» trên pill mobile; tab cuối luôn `/menu` (access vẫn trong lưới menu).
+- **MA · Tổng quan + Lịch:** mở lại nav `/overview` · `/schedule` trong whitelist MA (`hasNav`); login/home MA → `/overview`; bottom tab MA có Tổng quan. `/schedule` đọc `useMaCatalogData`, kéo thả buổi → `PATCH /classes`, drawer MA; ẩn tạo buổi lẻ (demo only). `/overview` lấy catalog + finance API + tasks + holds; ẩn FeeRemind Dexie / nhãn sample; lead/attendance KPI trống nếu chưa có API tổng hợp.
 - **Command Palette · MA API:** `command-palette.tsx` khi `maMode` fetch students/courses/classes/teachers/rooms/tasks (+ installments open nếu có quyền tiền) thay Dexie; href HV → `/students?q=` (seed ô tìm `MaStudentsView`); khóa → `/courses/view/?code=`; lớp/GV → list. Lead palette chỉ demo. Docs `data.md` / `pages.md`.
 - **Header MA · search + palette:** hiện lại ô search (desktop/mobile), Ctrl+K, swipe mở palette, FAB — parity demo (trước đó MA chỉ nhãn «Tác vụ»).
 - **Header MA · CTA đủ như demo:** bỏ chặn `!maMode` cho Thu học phí / Ghi danh giữa khóa / Báo cáo (vẫn theo role). Header desktop thêm `pr-6`, `flex-nowrap`, bỏ `flex-wrap` để cụm CTA + logout không bị cắt mép phải.

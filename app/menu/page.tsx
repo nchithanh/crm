@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { LogOut } from "lucide-react";
 import { SupportIcon } from "@/components/support-icon";
 import { ProfileSheet } from "@/components/profile-sheet";
 import { canSeeNavHref, isMaStudioMode } from "@/lib/access";
+import { fetchMaBranches } from "@/lib/api/crm-tasks";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { roleLabel } from "@/lib/labels";
@@ -17,6 +18,7 @@ import { useAccessStore } from "@/stores/access-store";
 import { navBadgeClassLight, navBadgeKind, useNavBadges } from "@/lib/nav-badges";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
+import type { Branch } from "@/types";
 
 type Tab = "main" | "support";
 
@@ -55,8 +57,24 @@ export default function MenuPage() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];
-  const settings = useLiveQuery(() => db.settings.toCollection().first(), []);
+  const maMode = isMaStudioMode();
+  const dexieBranches = useLiveQuery(() => (maMode ? [] : db.branches.toArray()), [maMode]) ?? [];
+  const [maBranches, setMaBranches] = useState<Branch[]>([]);
+  useEffect(() => {
+    if (!maMode) return;
+    let alive = true;
+    void fetchMaBranches()
+      .then((rows) => {
+        if (alive) setMaBranches(rows);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [maMode]);
+  const branches = maMode ? maBranches : dexieBranches;
+  const settings = useLiveQuery(() => (maMode ? undefined : db.settings.toCollection().first()), [maMode]);
+  const studioName = maMode ? "Ma Dance Studio" : settings?.name || "Edu Dance";
   const { branchId, setBranchId } = useStudioBranch();
   const navBadges = useNavBadges();
   const { lang, t } = useI18n();
@@ -64,79 +82,18 @@ export default function MenuPage() {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const accessRev = useAccessStore((s) => s.revision);
-  const maMode = isMaStudioMode();
   const topItems = NAV_TOP.filter((item) => canSeeNavHref(user?.role, item.href));
-  const groups = [...NAV_GROUPS, NAV_SYSTEM].map((group) => ({
-    ...group,
-    items: group.items.filter((item) => canSeeNavHref(user?.role, item.href)),
-  })).filter((group) => group.items.length > 0);
+  const groups = [...NAV_GROUPS, NAV_SYSTEM]
+    .map((group) => {
+      const items = group.items.filter((item) => canSeeNavHref(user?.role, item.href));
+      if (group.title === "system" && canSeeNavHref(user?.role, NAV_MA_STAFF.href)) {
+        return { ...group, items: [...items, NAV_MA_STAFF] };
+      }
+      return { ...group, items };
+    })
+    .filter((group) => group.items.length > 0);
   const showAi = !maMode && canSeeNavHref(user?.role, NAV_AI.href);
   void accessRev;
-
-  if (maMode) {
-    const allowedItems = groups.flatMap((g) => g.items);
-    const hasTask = allowedItems.some((i) => i.href === "/tasks");
-    const maItems = hasTask
-      ? allowedItems
-      : [
-          ...(NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.href === "/tasks")),
-          ...allowedItems,
-        ];
-    const showStaff = canSeeNavHref(user?.role, NAV_MA_STAFF.href);
-    return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-        {user ? (
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="crm-card-elev flex w-full items-center gap-3 p-4 text-left hover:bg-[var(--brand-50)]"
-            aria-label={t.common.editProfile}
-          >
-            <span
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-base font-bold text-white"
-              style={{ background: user.avatarColor || "var(--brand-500)" }}
-              aria-hidden
-            >
-              {user.name.trim().charAt(0).toUpperCase()}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-base font-bold text-[var(--foreground)]">{user.name}</span>
-              <span className="block truncate text-xs text-[var(--muted)]">
-                {roleLabel(user.role, lang)} · Ma Dance Studio
-              </span>
-            </span>
-          </button>
-        ) : null}
-        {maItems.length > 0 || showStaff ? (
-          <section className="crm-card-elev p-4" aria-label={t.nav.menu}>
-            <h2 className="crm-section-title">{t.nav.menu}</h2>
-            <div className="mt-4 grid grid-cols-3 gap-x-2 gap-y-5">
-              {maItems.map((item) => (
-                <Tile key={item.href} item={item} badge={navBadges[item.href]} />
-              ))}
-              {showStaff ? (
-                <Tile item={NAV_MA_STAFF} badge={navBadges[NAV_MA_STAFF.href]} />
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-        <button
-          type="button"
-          onClick={() => {
-            logout();
-            router.replace("/login");
-          }}
-          className="crm-card-elev flex items-center gap-3 px-4 py-3 text-left hover:bg-rose-50"
-        >
-          <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-            <LogOut size={20} strokeWidth={1.75} />
-          </span>
-          <span className="text-sm font-semibold text-rose-600">{t.common.logout}</span>
-        </button>
-        <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
-      </div>
-    );
-  }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
@@ -157,7 +114,7 @@ export default function MenuPage() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-base font-bold text-[var(--foreground)]">{user.name}</span>
             <span className="block truncate text-xs text-[var(--muted)]">
-              {roleLabel(user.role, lang)} · {settings?.name || "Edu Dance"}
+              {roleLabel(user.role, lang)} · {studioName}
             </span>
           </span>
         </button>

@@ -83,9 +83,7 @@ export default function ClassesPage() {
           <h1 className="crm-page-title">{t.pages.classes}</h1>
           <p className="mt-1 text-sm text-slate-500">{fill(t.pages.classCount, { n: rows.length })}</p>
         </div>
-        {!maMode ? (
-          <Link href="/schedule" className="text-sm font-semibold text-[var(--brand-600)] hover:underline">{t.nav.schedule}</Link>
-        ) : null}
+        <Link href="/schedule" className="text-sm font-semibold text-[var(--brand-600)] hover:underline">{t.nav.schedule}</Link>
       </div>
 
       <div className="mt-4 grid gap-2 md:grid-cols-3 xl:grid-cols-6">

@@ -9,7 +9,8 @@
 
 | Domain | Client / hook |
 | --- | --- |
-| Courses / rooms / teachers / classes | `crm-courses` · `crm-rooms` · `crm-teachers` · `crm-classes` · `use-ma-catalog-data` |
+| Courses / rooms / teachers / classes | `crm-courses` · `crm-rooms` · `crm-teachers` · `crm-classes` · `use-ma-catalog-data` (dùng bởi `/classes`, `/schedule`, `/overview`) |
+| Overview / schedule (MA) | Cùng catalog + `use-finance-data` + `use-ma-tasks-data` + `use-holds-data`; kéo lịch → `apiUpdateClass` |
 | Students / SKU / subscriptions | `crm-students` · `crm-skus` · `crm-subscriptions` |
 | Finance | `crm-finance` · `use-finance-data` |
 | Ops (attendance, holds, bookings) | `crm-operations` · `ma-operations-actions` |

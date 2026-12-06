@@ -23,6 +23,8 @@ Live: https://crm.dolphin-software.io.vn/ (GitHub Pages root, không `basePath`)
 
 ## IA nhanh
 
-Quản lý (HV, khóa, buổi, GV, phòng, subscription) · Tuyển sinh (mid-course) · Tài chính · Vận hành (điểm danh, bảo lưu, task, đặt phòng, lịch quay) · Hệ thống (access, staff, guide).
+**Tổng quan** + **Lịch** (nav top) · Quản lý (HV, khóa, buổi, GV, phòng, subscription) · Tuyển sinh (mid-course) · Tài chính · Vận hành (điểm danh, bảo lưu, task, đặt phòng, lịch quay) · Hệ thống (access, staff, guide).
+
+MA: `/overview` và `/schedule` mở theo ma trận `overview` / `schedule` (boss luôn); home mặc định `/overview`.
 
 Chi tiết route: [pages.md](./pages.md). Context domain/flows: `../context/`.

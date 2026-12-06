@@ -413,3 +413,75 @@ Map theo **§1–§10** và **TC-ID**. Lượt đầy đủ: browser FE (`:3014`
 - Bookings / shoots / tasks `[UAT]` còn trên DB  
 - Ma trận access đã **restore** mặc định  
 
+---
+
+## 15. Kết quả UAT production — 2026-12-07 · label `[DOLPHIN]`
+
+| Trường | Giá trị |
+| --- | --- |
+| **URL** | `https://crm.dolphin-software.io.vn` |
+| **Tester** | Agent (browser) |
+| **Account chạy** | `boss` (session sẵn) — chỉ **tạo** user/data mới |
+| **User test tạo** | `dolphin_uat_owner` · `dolphin_uat_gv` · `dolphin_uat_lt` — pass `Dolphin@UAT2026` |
+| **Ràng buộc** | Không sửa/xóa data sẵn có; mọi entity test tiền tố **`[DOLPHIN]`** |
+| **Phủ** | Chuỗi A–I **PASS** trên data `[DOLPHIN]` (UI); CRS-05/06/07 **N/A** lượt này (list buổi không mở drawer sửa/xóa dễ — đã PASS API ở §14) |
+
+### KQ theo TC (đã chạy)
+
+| TC-ID | KQ | Ghi chú |
+| --- | --- | --- |
+| UAT-MD-01 | **PASS** | CN Q10 / PN / Q3 |
+| UAT-MD-02 | **PASS** | Phòng `[DOLPHIN] UAT Room` · Q10 |
+| UAT-MD-04 | **PASS** | GV `[DOLPHIN] UAT GV` (từ staff teacher) |
+| UAT-CRS-01 | **PASS** | Khóa `[DOLPHIN] UAT Course` · code `dolphin-uat-course-ixmm` · GV + phòng |
+| UAT-CRS-03 | **PASS** | Sinh **8** buổi T2/T4 |
+| UAT-CRS-04 | **PASS** | Nav badge Buổi học = 8 |
+| UAT-CRS-05/06/07 | **N/A** | Chưa PATCH/DELETE buổi `[DOLPHIN]` qua UI lượt này |
+| UAT-SKU-01 | **PASS** | `[DOLPHIN] SKU Course 8` · 2.000.000đ |
+| UAT-SKU-02 | **PASS** | `[DOLPHIN] SKU Hold` · 500.000đ |
+| UAT-SKU-04 | **PASS** | Bán gói HV1 → course · remaining 8/8 |
+| (student) | **PASS** | `HV-0001` / `HV-0002` tên `[DOLPHIN] UAT HV*` |
+| UAT-FIN-02 | **PASS** | Installment auto khi bán gói · «Học phí · [DOLPHIN] SKU Course 8» |
+| UAT-FIN-03 | **PASS** | Thu 500.000đ · phiếu `PT-2612-0001` |
+| UAT-FIN-04 | **PASS** | Thu tiếp 1.500.000đ (còn lại) |
+| UAT-ATT-01 | **PASS** | Roster buổi 2026-12-07 hiện HV1 · 8 buổi còn |
+| UAT-ATT-02 | **PASS** | Có mặt → remaining **7** |
+| UAT-ATT-04 | **PASS** | Hoàn tác → remaining lại **8** |
+| UAT-ATT-08 | **PASS** | Hold approved → roster 2026-12-09 ẩn/chặn HV1; sau **end** → HV1 hiện lại + nút Có mặt |
+| UAT-HLD-01 | **PASS** | Xin bảo lưu HV1 pending |
+| UAT-HLD-03 | **PASS** | UI: chưa mua gói hold → chưa duyệt được |
+| UAT-HLD-05 | **PASS** | Từ chối + lý do `[DOLPHIN] reject test` |
+| UAT-HLD-04 | **PASS** | Bán SKU hold → xin lại → **Duyệt** (đã mua gói lẻ) |
+| UAT-HLD-06 | **PASS** | Kết thúc sớm → tab Tất cả: **Đã hết** |
+| UAT-MCE-01 | **PASS** | HV2 mid-course Begin · **8 buổi · 2.000.000đ** (còn đủ 8) |
+| UAT-MCE-02 | **PASS** | Nút xác nhận = 2.000.000đ; toast thành công |
+| UAT-RBK-01 | **PASS** | Booking `[DOLPHIN] UAT Renter` · phòng UAT · 2026-12-10 20:00–21:00 |
+| UAT-RBK-02 | **PASS** | Overlap 19:30–20:30 → **422** «trùng khung giờ»; liền kề 21:00–22:00 OK |
+| UAT-RBK-04 | **PASS** | Adjacent → **Đã xong** |
+| UAT-RBK-05 | **PASS** | Hủy booking gốc → rebook 20:00–21:00 `[DOLPHIN] UAT Renter rebook` |
+| UAT-SHT-01 | **PASS*** | List T12; copy FE vẫn ghi «trình duyệt» |
+| UAT-SHT-02 | **PASS** | Thêm dòng GV `[DOLPHIN] UAT GV` · lớp · 2026-12-15 · Q10 |
+| UAT-SHT-03 | **PASS** | Thêm không ngày → **Chưa xếp ngày** (`[DOLPHIN] UAT GV unscheduled`) |
+| UAT-SHT-05 | **PASS** | Dòng planned `[DOLPHIN]` → **Đã quay** |
+| UAT-TSK-01 | **PASS** | Tạo `[DOLPHIN] UAT Task` gán `[DOLPHIN] UAT GV`; GV login thấy task |
+| UAT-ACC-* (smoke) | **PASS*** | Login `dolphin_uat_gv`: nav hẹp (không finance/holds/shoot); 403 công nợ. Login `dolphin_uat_lt`: nav lễ tân (thu phí/holds/booking); **không** đụng ma trận |
+
+### Entity `[DOLPHIN]` đã tạo (prod)
+
+| Loại | Tên / mã |
+| --- | --- |
+| Staff | `dolphin_uat_owner` · `dolphin_uat_gv` · `dolphin_uat_lt` |
+| Room | `[DOLPHIN] UAT Room` |
+| Teacher | `[DOLPHIN] UAT GV` |
+| Course | `[DOLPHIN] UAT Course` (`dolphin-uat-course-ixmm`) + 8 classes |
+| SKU | `[DOLPHIN] SKU Course 8` · `[DOLPHIN] SKU Hold` |
+| Student | `HV-0001` `[DOLPHIN] UAT HV1` · `HV-0002` `[DOLPHIN] UAT HV2` |
+| Subscription | course HV1 + hold HV1 + mid-course HV2 (8 buổi) |
+| Payment | `PT-2612-0001` (+ phiếu thu đủ phần còn lại) |
+| Hold | 1 rejected · 1 approved→**done** (HV1) |
+| RoomBooking | gốc **Hủy** · adjacent **Đã xong** · rebook **Đã đặt** (2026-12-10) |
+| Shoot | planned→done + 1 unscheduled `[DOLPHIN]` |
+| Task | `[DOLPHIN] UAT Task` → assignee UAT GV |
+
+**Không đụng:** khóa `DOLPHIN COURSE MẪU*`, staff/HV cũ, dòng lịch quay seed, ma trận access.
+
