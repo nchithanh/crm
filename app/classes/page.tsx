@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { ClassDrawer } from "@/components/class-drawer";
+import { TableSkeleton } from "@/components/skeletons";
 import { Badge, inputClass } from "@/components/ui";
 import { isMaStudioMode } from "@/lib/access";
 import { fill } from "@/lib/copy";
@@ -75,6 +76,10 @@ export default function ClassesPage() {
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageSafe = Math.min(page, pageCount - 1);
   const paged = rows.slice(pageSafe * pageSize, pageSafe * pageSize + pageSize);
+
+  if (maMode && maData.loading && classes.length === 0) {
+    return <TableSkeleton />;
+  }
 
   return (
     <div>

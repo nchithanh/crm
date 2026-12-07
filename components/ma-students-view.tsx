@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { PageListSkeleton } from "@/components/skeletons";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { canManageCatalog, canSeeContact } from "@/lib/access";
 import { apiCreateStudent, apiUpdateStudent, fetchMaStudents, type MaStudent, type MaStudentStatus } from "@/lib/api/crm-students";
@@ -42,12 +43,14 @@ export function MaStudentsView() {
   const [editing, setEditing] = useState<MaStudent | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (initialQ) setQ(initialQ);
   }, [initialQ]);
 
   const reload = useCallback(async () => {
+    setLoading(true);
     try {
       const [rows, brs] = await Promise.all([
         fetchMaStudents({ branchId, status: statusFilter, q }),
@@ -57,6 +60,8 @@ export function MaStudentsView() {
       setBranches(brs);
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setLoading(false);
     }
   }, [branchId, statusFilter, q]);
 
@@ -66,6 +71,10 @@ export function MaStudentsView() {
 
   const branchName = useMemo(() => new Map(branches.map((b) => [b.id, b.name])), [branches]);
   const statusLabel = useMemo(() => new Map(STATUS_OPTIONS.map((o) => [o.value, o.label])), []);
+
+  if (loading && students.length === 0) {
+    return <PageListSkeleton />;
+  }
 
   return (
     <div>

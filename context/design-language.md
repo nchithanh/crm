@@ -30,4 +30,18 @@ SoT visual FE. Brand **một màu** `#5d5cc4` mọi lĩnh vực.
 
 Mọi thao tác gọi API: `Button busy` / spinner **ngay lúc bấm** (không chờ response mới khóa).
 
+### Skeleton (first load)
+
+Preset trong `components/skeletons.tsx` (dùng `Skeleton` pulse brand-50):
+
+| Preset | Dùng khi |
+| --- | --- |
+| `OverviewSkeleton` / `CardGridSkeleton` | Dashboard, tài chính tổng quan |
+| `PageListSkeleton` | Danh sách (HV, GV, bảo lưu, điểm danh) |
+| `TableSkeleton` | Bảng filter (lớp, khóa, công nợ, sổ thu) |
+| `CalendarSkeleton` | Lịch tuần / phòng / lịch quay |
+| `DrawerSkeleton` | Drawer class / teacher / student đang tải |
+
+Quy ước MA: `loading && empty` → skeleton; có data cũ thì giữ UI + spinner nhẹ (không flash trống).
+
 Đổi visual → cập nhật file này + `documentations/changelog.md` cùng task.

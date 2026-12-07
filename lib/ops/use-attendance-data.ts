@@ -29,6 +29,7 @@ export type AttendanceClassData = {
   courses: Course[];
   rooms: Room[];
   users: User[];
+  loading: boolean;
   reload: () => void;
 };
 
@@ -39,28 +40,37 @@ export function useAttendanceClasses(): AttendanceClassData {
   const dRooms = useLiveQuery(() => (ma ? [] : db.rooms.toArray()), [ma]) ?? [];
   const dUsers = useLiveQuery(() => (ma ? [] : db.users.toArray()), [ma]) ?? [];
 
-  const [maData, setMaData] = useState<Omit<AttendanceClassData, "reload">>({ classes: [], courses: [], rooms: [], users: [] });
+  const [maData, setMaData] = useState<Omit<AttendanceClassData, "reload" | "loading">>({ classes: [], courses: [], rooms: [], users: [] });
+  const [loading, setLoading] = useState(ma);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    if (!ma) return;
+    if (!ma) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
+    setLoading(true);
     void Promise.all([
       fetchMaClasses().catch(() => [] as StudioClass[]),
       fetchMaCourses().catch(() => [] as Course[]),
       fetchMaRooms().catch(() => [] as Room[]),
       fetchMaTeachers().catch(() => [] as User[]),
-    ]).then(([classes, courses, rooms, users]) => {
-      if (alive) setMaData({ classes, courses, rooms, users });
-    });
+    ])
+      .then(([classes, courses, rooms, users]) => {
+        if (alive) setMaData({ classes, courses, rooms, users });
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     return () => {
       alive = false;
     };
   }, [ma, tick]);
 
-  if (ma) return { ...maData, reload };
-  return { classes: dClasses, courses: dCourses, rooms: dRooms, users: dUsers, reload };
+  if (ma) return { ...maData, loading, reload };
+  return { classes: dClasses, courses: dCourses, rooms: dRooms, users: dUsers, loading: false, reload };
 }
 
 /* ───────── Học viên của buổi + điểm danh ───────── */

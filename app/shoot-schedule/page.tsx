@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CalendarDays, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { CalendarSkeleton } from "@/components/skeletons";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { isMaStudioMode } from "@/lib/access";
@@ -500,6 +501,7 @@ export default function ShootSchedulePage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [maShoots, setMaShoots] = useState<ClassShoot[]>([]);
+  const [maLoading, setMaLoading] = useState(maMode);
   const [maReload, setMaReload] = useState(0);
 
   useEffect(() => {
@@ -513,19 +515,26 @@ export default function ShootSchedulePage() {
   }, []);
 
   useEffect(() => {
-    if (!maMode || !canEdit) return;
+    if (!maMode) {
+      setMaLoading(false);
+      return;
+    }
     let alive = true;
+    setMaLoading(true);
     void fetchMaShoots()
       .then((rows) => {
         if (alive) setMaShoots(rows);
       })
       .catch(() => {
         if (alive) setMaShoots([]);
+      })
+      .finally(() => {
+        if (alive) setMaLoading(false);
       });
     return () => {
       alive = false;
     };
-  }, [maMode, canEdit, maReload]);
+  }, [maMode, maReload]);
 
   const demoShoots = useLiveQuery(() => (maMode ? [] : db.shootSchedules.toArray()), [maMode]) ?? [];
   const allShoots = maMode ? maShoots : demoShoots;
@@ -589,6 +598,10 @@ export default function ShootSchedulePage() {
     { label: t.shoot.kpiDone, value: kpi.done, tone: "text-emerald-600" },
     { label: t.shoot.kpiCancel, value: kpi.cancelled, tone: "text-rose-600" },
   ];
+
+  if (maMode && maLoading && allShoots.length === 0) {
+    return <CalendarSkeleton />;
+  }
 
   return (
     <div className="space-y-3">

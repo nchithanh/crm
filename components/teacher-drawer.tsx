@@ -6,6 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
+import { DrawerSkeleton } from "@/components/skeletons";
 import { canManageCatalog, isMaStudioMode } from "@/lib/access";
 import {
   clearTeacherAbsence,
@@ -124,7 +125,7 @@ export function TeacherDrawer({
   if (teacher === undefined) {
     return (
       <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
-        <div className="p-6 text-sm text-slate-500">{t.teachers.loading}</div>
+        <DrawerSkeleton />
       </CrmDrawerShell>
     );
   }

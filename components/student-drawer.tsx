@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CalendarDays, Check, Clock, FileText, MoreHorizontal, Wallet, X } from "lucide-react";
+import { DrawerSkeleton } from "@/components/skeletons";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { canApproveHold, canSeeContact, canSeeMoney, canSeeTab } from "@/lib/access";
 import { tabKeyFor } from "@/lib/tabs";
@@ -159,15 +160,17 @@ export function StudentDrawer({
   if (student === undefined) {
     if (variant === "panel") {
       return (
-        <aside className="flex h-full min-h-[28rem] w-full flex-col rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 text-sm text-slate-500">
-          {t.drawer.loading}
+        <aside className="flex h-full min-h-[28rem] w-full flex-col rounded-xl border border-[var(--border)] bg-[var(--card)]">
+          <DrawerSkeleton />
         </aside>
       );
     }
     return (
       <div className={cn("fixed inset-0 z-50 flex justify-end", leaving && "pointer-events-none")}>
         <button type="button" className={cn("crm-drawer-backdrop absolute inset-0 bg-slate-900/40", leaving && "is-leaving")} aria-label={t.drawer.close} onClick={requestClose} />
-        <aside className="crm-drawer-panel h-full w-[80%] max-w-[34rem] bg-white p-6 text-sm text-slate-500">{t.drawer.loading}</aside>
+        <aside className="crm-drawer-panel h-full w-[80%] max-w-[34rem] bg-white">
+          <DrawerSkeleton />
+        </aside>
       </div>
     );
   }

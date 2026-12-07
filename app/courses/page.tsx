@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CourseCreateDrawer } from "@/components/course-create-drawer";
+import { TableSkeleton } from "@/components/skeletons";
 import { Badge, Button, inputClass } from "@/components/ui";
 import { canCourseAction, isMaStudioMode } from "@/lib/access";
 import { courseDetailHref } from "@/lib/course-href";
@@ -121,13 +122,17 @@ export default function CoursesPage() {
   const pageSafe = Math.min(page, pageCount - 1);
   const paged = filtered.slice(pageSafe * pageSize, pageSafe * pageSize + pageSize);
 
+  if (maMode && maLoading && maCourses.length === 0) {
+    return <TableSkeleton />;
+  }
+
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="crm-page-title">{t.pages.courses}</h1>
           <p className="crm-lead mt-1">
-            {maLoading ? t.common.loading : `${filtered.length} · ${t.nav.courses}`}
+            {`${filtered.length} · ${t.nav.courses}`}
           </p>
         </div>
         {canEdit ? (

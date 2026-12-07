@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 
+- **Skeleton screen:** preset `components/skeletons.tsx` (`Overview` / `PageList` / `Table` / `Calendar` / `Drawer`); gắn first-load MA cho overview, schedule, classes, courses, teachers, rooms, students, holds, attendance, shoot, finance×4; drawer class/teacher/student. Hooks `useFinanceData` / `useHoldsData` / `useAttendanceClasses` thêm `loading`. Docs `context/design-language.md`.
 - **MA · `/menu` parity demo:** bỏ lưới phẳng; cùng user card · chi nhánh (API) · tab Quản lý/Hỗ trợ · section theo nhóm nav · Hỗ trợ Zalo + logout; boss thêm tile Tài khoản.
 - **Mobile chrome · hết giật scroll:** bỏ đổi `padding-top` theo `navHidden` — luôn giữ `pt-[48px]` cho thanh search cố định; search/bottom vẫn ẩn bằng `transform`.
 - **MA · Bottom tab 5 = Menu:** bỏ tab «Phân quyền» trên pill mobile; tab cuối luôn `/menu` (access vẫn trong lưới menu).
