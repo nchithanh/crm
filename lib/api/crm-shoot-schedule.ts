@@ -24,6 +24,9 @@ type ApiShoot = {
   stt: number | null;
   teacher: string;
   class_name: string;
+  course_id: number | null;
+  course_code: string | null;
+  course_name: string | null;
   date: string | null;
   time: string | null;
   branch_id: number | null;
@@ -41,6 +44,9 @@ export function mapMaShoot(r: ApiShoot): ClassShoot {
     stt: r.stt ?? undefined,
     teacher: r.teacher,
     className: r.class_name,
+    courseId: r.course_id != null && r.course_id > 0 ? String(r.course_id) : undefined,
+    courseCode: r.course_code ?? undefined,
+    courseName: r.course_name ?? undefined,
     date: r.date ?? undefined,
     time: r.time ?? undefined,
     branch: r.branch_code ? CODE_TO_BRANCH[r.branch_code] : undefined,
@@ -60,10 +66,16 @@ export async function fetchMaShoots(): Promise<ClassShoot[]> {
 /** Body khớp quy tắc `saveShoot`: không ngày → unscheduled, không giờ; có ngày → planned nếu đang unscheduled. */
 function shootBody(input: ShootInput, fallbackMonth: ShootMonth) {
   const date = input.date || null;
+  const courseRaw = input.courseId;
+  const courseId =
+    courseRaw === null || courseRaw === undefined || String(courseRaw).trim() === ""
+      ? null
+      : Number(courseRaw);
   return {
     month: fallbackMonth,
     teacher: input.teacher.trim(),
     class_name: input.className.trim(),
+    course_id: courseId != null && Number.isFinite(courseId) && courseId > 0 ? courseId : null,
     date,
     time: date ? input.time || null : null,
     branch_code: input.branch ? SHOOT_BRANCH_CODE[input.branch] : null,

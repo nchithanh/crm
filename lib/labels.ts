@@ -47,14 +47,16 @@ export function debtLabel(status: DebtStatus, lang: Lang) {
   return s.unpaid;
 }
 
-export function roleLabel(role: string, lang: Lang) {
+export function roleLabel(role: string, lang: Lang, customName?: string) {
   const r = copy[lang].role;
   if (role === "boss") return r.boss;
   if (role === "owner") return r.owner;
   if (role === "reception") return r.reception;
   if (role === "marketing") return r.marketing;
   if (role === "accountant") return r.accountant;
-  return r.teacher;
+  if (role === "teacher") return r.teacher;
+  if (customName) return customName;
+  return role;
 }
 
 export function sessionStatusLabel(status: string, lang: Lang) {

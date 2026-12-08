@@ -1,6 +1,16 @@
 export type VerticalId = "nhay" | "anh" | "nhac" | "boi" | "spa" | "nails" | "salon" | "massage";
 
-export type Role = "boss" | "owner" | "reception" | "teacher" | "marketing" | "accountant";
+/** 6 role hệ thống. Role optional theo merchant = string slug khác (vd. `ctv-media`). */
+export type BuiltinRole = "boss" | "owner" | "reception" | "teacher" | "marketing" | "accountant";
+export type Role = BuiltinRole | (string & {});
+
+/** Meta role tùy chỉnh (GET /access → custom_roles). */
+export type CustomRoleMeta = {
+  id: string;
+  name: string;
+  base: Exclude<BuiltinRole, "boss">;
+  builtin: false;
+};
 
 /** Phạm vi xem tác vụ theo role (Boss luôn `all`). */
 export type TaskVisibility = "all" | "mine";
@@ -27,9 +37,9 @@ export type CourseAccess = {
   actions: Record<CourseAccessKey, boolean>;
 };
 
-/** Ma trận phân quyền theo role — Dexie `roleAccess`. */
+/** Ma trận phân quyền theo role — Dexie `roleAccess` / API (id = builtin hoặc slug custom). */
 export type RoleAccess = {
-  id: Role;
+  id: string;
   items: Record<string, boolean>;
   tabs: Record<string, boolean>;
   /** Quyền module Tác vụ — thiếu → merge mặc định. */

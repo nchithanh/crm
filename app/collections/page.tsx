@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText } from "lucide-react";
+import { TableSkeleton } from "@/components/skeletons";
 import { Card, inputClassInline } from "@/components/ui";
 import { DateRangeFilter, KpiCard, useRangeState } from "@/components/finance/widgets";
 import { canSeeMoney, isMaStudioMode } from "@/lib/access";
@@ -18,7 +19,7 @@ import type { PayMethod } from "@/types";
 export default function FinanceLedgerPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const { payments, students } = useFinanceData();
+  const { payments, students, loading } = useFinanceData();
   const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();
   const branch = branchId === "all" ? null : branchId;
@@ -49,6 +50,10 @@ export default function FinanceLedgerPage() {
         <p className="mt-2 text-sm text-slate-500">{t.money.teacher}</p>
       </div>
     );
+  }
+
+  if (ma && loading) {
+    return <TableSkeleton />;
   }
 
   return (

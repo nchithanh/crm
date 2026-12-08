@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { PageListSkeleton } from "@/components/skeletons";
 import { Badge, Button, inputClass } from "@/components/ui";
 import { MaHoldRequestButton } from "@/components/ma-operations-actions";
 import { canApproveHold, canRequestHold, isMaStudioMode } from "@/lib/access";
@@ -26,7 +27,7 @@ export default function HoldsPage() {
   const user = useAuthStore((s) => s.user);
   const manager = canApproveHold(user?.role);
   const ma = isMaStudioMode();
-  const { views, decide, reload } = useHoldsData();
+  const { views, loading, decide, reload } = useHoldsData();
   const [tab, setTab] = useState<Tab>("pending");
   const [openId, setOpenId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -44,6 +45,10 @@ export default function HoldsPage() {
   const rows = views
     .filter((v) => tab === "all" || bucket(v.hold, today) === tab)
     .sort((a, b) => b.hold.fromDay.localeCompare(a.hold.fromDay));
+
+  if (ma && loading && views.length === 0) {
+    return <PageListSkeleton />;
+  }
 
   async function approve() {
     if (!open) return;

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { RoomCalendar } from "@/components/room-calendar";
+import { CalendarSkeleton } from "@/components/skeletons";
 import { Button, Card, Field, inputClass } from "@/components/ui";
 import { canManageCatalog, canSeeTab, isMaStudioMode } from "@/lib/access";
 import { createRoom, updateRoom } from "@/lib/actions";
@@ -48,6 +49,10 @@ export default function RoomsPage() {
   const activeTab = roomTabs.includes(tab) ? tab : roomTabs[0] ?? "calendar";
 
   const scoped = rooms.filter((r) => branchId === "all" || r.branchId === branchId);
+
+  if (maMode && maData.loading && rooms.length === 0) {
+    return <CalendarSkeleton />;
+  }
 
   return (
     <div>

@@ -3,10 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Info, Lock, Search } from "lucide-react";
-import { Button, inputClass } from "@/components/ui";
-import { canEditAccessMatrix, homePathForRole } from "@/lib/access";
+import { Button, Field, inputClass } from "@/components/ui";
+import { canEditAccessMatrix, homePathForRole, isMaStudioMode } from "@/lib/access";
 import {
-  ALL_ROLES,
   COURSE_ACCESS_KEYS,
   MATRIX_ROLES,
   TASK_CTA_KEYS,
@@ -36,6 +35,7 @@ export default function AccessSettingsPage() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const byRole = useAccessStore((s) => s.byRole);
+  const customRoles = useAccessStore((s) => s.customRoles);
   const revision = useAccessStore((s) => s.revision);
   const setNav = useAccessStore((s) => s.setNav);
   const setTab = useAccessStore((s) => s.setTab);
@@ -43,10 +43,26 @@ export default function AccessSettingsPage() {
   const setTaskAction = useAccessStore((s) => s.setTaskAction);
   const setCourseAction = useAccessStore((s) => s.setCourseAction);
   const resetDefaults = useAccessStore((s) => s.resetDefaults);
+  const createCustomRole = useAccessStore((s) => s.createCustomRole);
+  const deleteCustomRole = useAccessStore((s) => s.deleteCustomRole);
+  const matrixRoleIds = useAccessStore((s) => s.matrixRoleIds);
+  const maMode = isMaStudioMode();
   const canEdit = canEditAccessMatrix(user?.role);
   const [q, setQ] = useState("");
-  const [mobileRole, setMobileRole] = useState<MatrixRole>("owner");
+  const [mobileRole, setMobileRole] = useState<string>("owner");
   const [toast, setToast] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newBase, setNewBase] = useState<MatrixRole>("marketing");
+  const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const editableRoles = matrixRoleIds();
+  const columnRoles: Role[] = ["boss", ...editableRoles];
+
+  function labelOf(role: string) {
+    const custom = customRoles.find((c) => c.id === role);
+    return roleLabel(role, lang, custom?.name);
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -163,7 +179,7 @@ export default function AccessSettingsPage() {
 
   function isOn(role: Role, row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>) {
     if (role === "boss") return true;
-    const pack = byRole[role as MatrixRole];
+    const pack = byRole[role];
     if (!pack) return true;
     if (row.kind === "nav") return pack.items[row.key] !== false;
     if (row.kind === "tab") return pack.tabs[row.key] !== false;
@@ -173,11 +189,11 @@ export default function AccessSettingsPage() {
 
   function visibilityOf(role: Role): TaskVisibility {
     if (role === "boss") return "all";
-    return byRole[role as MatrixRole]?.tasks?.visibility === "all" ? "all" : "mine";
+    return byRole[role]?.tasks?.visibility === "all" ? "all" : "mine";
   }
 
   async function toggle(
-    role: MatrixRole,
+    role: string,
     row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
   ) {
     if (!canEdit) return;
@@ -189,7 +205,7 @@ export default function AccessSettingsPage() {
     setToast(t.access.saved);
   }
 
-  async function setVis(role: MatrixRole, visibility: TaskVisibility) {
+  async function setVis(role: string, visibility: TaskVisibility) {
     if (!canEdit) return;
     await setTaskVisibility(role, visibility);
     setToast(t.access.saved);
@@ -198,7 +214,37 @@ export default function AccessSettingsPage() {
   function rowHiddenEverywhere(
     row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
   ) {
-    return MATRIX_ROLES.every((role) => !isOn(role, row));
+    return editableRoles.every((role) => !isOn(role, row));
+  }
+
+  async function onCreateRole() {
+    if (!canEdit || !maMode || !newName.trim()) return;
+    setBusy(true);
+    try {
+      await createCustomRole({ name: newName.trim(), base: newBase });
+      setNewName("");
+      setCreating(false);
+      setToast(t.access.saved);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : t.common.fail);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDeleteRole(id: string) {
+    if (!canEdit || !maMode) return;
+    if (!window.confirm(`Xóa role «${labelOf(id)}»?`)) return;
+    setBusy(true);
+    try {
+      await deleteCustomRole(id);
+      if (mobileRole === id) setMobileRole("owner");
+      setToast(t.access.saved);
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : t.common.fail);
+    } finally {
+      setBusy(false);
+    }
   }
 
   const Toggle = ({
@@ -216,10 +262,10 @@ export default function AccessSettingsPage() {
         type="button"
         disabled={locked || !canEdit}
         aria-pressed={on}
-        aria-label={`${roleLabel(role, lang)} · ${row.label}`}
+        aria-label={`${labelOf(role)} · ${row.label}`}
         onClick={() => {
           if (locked || role === "boss") return;
-          void toggle(role as MatrixRole, row);
+          void toggle(role, row);
         }}
         className={cn(
           "inline-flex h-9 w-9 items-center justify-center rounded-full border transition duration-150",
@@ -244,7 +290,7 @@ export default function AccessSettingsPage() {
     return (
       <div
         role="group"
-        aria-label={`${roleLabel(role, lang)} · ${t.access.taskVisibility}`}
+        aria-label={`${labelOf(role)} · ${t.access.taskVisibility}`}
         className="inline-flex max-w-full flex-col gap-1 sm:inline-flex sm:flex-row sm:rounded-xl sm:border sm:border-[var(--border)] sm:bg-white sm:p-0.5"
       >
         {([
@@ -261,7 +307,7 @@ export default function AccessSettingsPage() {
               title={opt.full}
               onClick={() => {
                 if (disabled) return;
-                void setVis(role as MatrixRole, opt.id);
+                void setVis(role, opt.id);
               }}
               className={cn(
                 "whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition sm:min-w-[6.5rem]",
@@ -318,11 +364,51 @@ export default function AccessSettingsPage() {
             aria-label={t.access.search}
           />
         </label>
+        {canEdit && maMode ? (
+          <Button type="button" variant="outline" onClick={() => setCreating((v) => !v)} disabled={busy}>
+            {creating ? "Đóng" : "+ Thêm role"}
+          </Button>
+        ) : null}
       </div>
+
+      {canEdit && maMode && creating ? (
+        <div className="crm-card-elev mt-3 grid gap-3 p-4 sm:grid-cols-[1fr_auto_auto] sm:items-end">
+          <Field label="Tên role (theo studio)">
+            <input className={inputClass} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="VD: CTV Media" />
+          </Field>
+          <Field label="Clone từ">
+            <select className={inputClass} value={newBase} onChange={(e) => setNewBase(e.target.value as MatrixRole)}>
+              {MATRIX_ROLES.map((r) => (
+                <option key={r} value={r}>{roleLabel(r, lang)}</option>
+              ))}
+            </select>
+          </Field>
+          <Button type="button" onClick={() => void onCreateRole()} disabled={busy || !newName.trim()}>
+            Tạo
+          </Button>
+          <p className="sm:col-span-3 text-xs text-slate-500">
+            Role mới chỉ thuộc studio này; 5 role hệ thống không đổi. Quyền cứng (tiền, bảo lưu…) theo role gốc.
+          </p>
+        </div>
+      ) : null}
+
+      {canEdit && maMode && customRoles.length > 0 ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {customRoles.map((c) => (
+            <span key={c.id} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-sm">
+              <span className="font-semibold">{c.name}</span>
+              <span className="text-xs text-slate-500">← {roleLabel(c.base, lang)}</span>
+              <button type="button" className="text-xs font-semibold text-rose-600 hover:underline" disabled={busy} onClick={() => void onDeleteRole(c.id)}>
+                Xóa
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       {/* Mobile: chọn role */}
       <div className="mt-4 flex gap-1 overflow-x-auto lg:hidden" role="tablist" aria-label={t.access.roles}>
-        {MATRIX_ROLES.map((role) => (
+        {editableRoles.map((role) => (
           <button
             key={role}
             type="button"
@@ -334,7 +420,7 @@ export default function AccessSettingsPage() {
             )}
             onClick={() => setMobileRole(role)}
           >
-            {roleLabel(role, lang)}
+            {labelOf(role)}
           </button>
         ))}
       </div>
@@ -388,9 +474,9 @@ export default function AccessSettingsPage() {
           <thead className="sticky top-0 z-10 bg-[var(--background)]">
             <tr className="border-b border-[var(--border)] text-left">
               <th className="px-2 py-3 font-semibold text-[var(--muted)]">{t.access.colItem}</th>
-              {ALL_ROLES.map((role) => (
+              {columnRoles.map((role) => (
                 <th key={role} className="px-2 py-3 text-center font-semibold text-[var(--foreground)]">
-                  {roleLabel(role, lang)}
+                  {labelOf(role)}
                   {role === "boss" ? (
                     <span className="mt-0.5 block text-[10px] font-medium text-[var(--muted)]">{t.access.locked}</span>
                   ) : null}
@@ -403,7 +489,7 @@ export default function AccessSettingsPage() {
               if (row.kind === "group") {
                 return (
                   <tr key={row.id} className="bg-[var(--search)]">
-                    <td colSpan={1 + ALL_ROLES.length} className="px-2 py-2 text-xs font-bold tracking-wide text-[var(--muted)] uppercase">
+                    <td colSpan={1 + columnRoles.length} className="px-2 py-2 text-xs font-bold tracking-wide text-[var(--muted)] uppercase">
                       {row.label}
                     </td>
                   </tr>
@@ -415,7 +501,7 @@ export default function AccessSettingsPage() {
                     <td className="px-2 py-2.5">
                       <span className="font-medium text-[var(--foreground)]">{row.label}</span>
                     </td>
-                    {ALL_ROLES.map((role) => (
+                    {columnRoles.map((role) => (
                       <td key={role} className="px-2 py-2.5 text-center">
                         <VisControl role={role} locked={role === "boss"} />
                       </td>
@@ -431,7 +517,7 @@ export default function AccessSettingsPage() {
                       <span className="mt-0.5 block text-xs text-amber-600">{t.access.hiddenAll}</span>
                     ) : null}
                   </td>
-                  {ALL_ROLES.map((role) => (
+                  {columnRoles.map((role) => (
                     <td key={role} className="px-2 py-2.5 text-center">
                       <Toggle role={role} row={row} locked={role === "boss"} />
                     </td>

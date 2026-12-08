@@ -125,7 +125,7 @@ async function loadMaFinance(): Promise<FinanceData> {
 }
 
 /** Dữ liệu tài chính cho các màn dùng chung (tổng quan, công nợ, doanh thu, sổ thu). */
-export function useFinanceData(): FinanceData & { reload: () => void } {
+export function useFinanceData(): FinanceData & { reload: () => void; loading: boolean } {
   const ma = isMaStudioMode();
   const dInstallments = useLiveQuery(() => (ma ? [] : db.installments.toArray()), [ma]) ?? [];
   const dPayments = useLiveQuery(() => (ma ? [] : db.payments.toArray()), [ma]) ?? [];
@@ -134,25 +134,33 @@ export function useFinanceData(): FinanceData & { reload: () => void } {
   const dBranches = useLiveQuery(() => (ma ? [] : db.branches.toArray()), [ma]) ?? [];
 
   const [maData, setMaData] = useState<FinanceData>(EMPTY);
+  const [loading, setLoading] = useState(ma);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    if (!ma) return;
+    if (!ma) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
+    setLoading(true);
     void loadMaFinance()
       .then((d) => {
         if (alive) setMaData(d);
       })
       .catch(() => {
         if (alive) setMaData(EMPTY);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
     };
   }, [ma, tick]);
 
-  if (ma) return { ...maData, reload };
+  if (ma) return { ...maData, reload, loading };
   return {
     installments: dInstallments,
     payments: dPayments,
@@ -160,5 +168,6 @@ export function useFinanceData(): FinanceData & { reload: () => void } {
     courses: dCourses,
     branches: dBranches,
     reload,
+    loading: false,
   };
 }

@@ -1,7 +1,13 @@
 # Changelog
 
+## 2026-12-09
+
+- **Lịch quay · gắn khóa CRM (`course_id`):** BE cột nullable `course_id` + validate; trống `class_name`/`teacher` thì điền từ khóa. FE MA drawer chọn khóa (điền lớp/GV). Nhắc hẹn GV/HV: TODO. Docs `backend/context/crm/shoot-schedule.md`, UAT-SHT-08.
+- **MA · Role optional theo merchant:** Boss tạo/đổi tên/xóa role riêng (`custom_roles` + API `/roles`); clone matrix từ base; 5 role hệ thống không đổi. FE `/settings/access` + `/staff`; quyền cứng resolve qua `base`. BE `CrmRoleGate`. Staff FormRequest dùng `CrmRoleGate::isAssignable` (không `Rule::in` cứng). UAT §16 trong `ma-uat-testcase-report-2026-12-04.md`.
+
 ## 2026-12-07
 
+- **Skeleton screen:** preset `components/skeletons.tsx` (`Overview` / `PageList` / `Table` / `Calendar` / `Drawer`); gắn first-load MA cho overview, schedule, classes, courses, teachers, rooms, students, holds, attendance, shoot, finance×4; drawer class/teacher/student. Hooks `useFinanceData` / `useHoldsData` / `useAttendanceClasses` thêm `loading`. Docs `context/design-language.md`.
 - **MA · `/menu` parity demo:** bỏ lưới phẳng; cùng user card · chi nhánh (API) · tab Quản lý/Hỗ trợ · section theo nhóm nav · Hỗ trợ Zalo + logout; boss thêm tile Tài khoản.
 - **Mobile chrome · hết giật scroll:** bỏ đổi `padding-top` theo `navHidden` — luôn giữ `pt-[48px]` cho thanh search cố định; search/bottom vẫn ẩn bằng `transform`.
 - **MA · Bottom tab 5 = Menu:** bỏ tab «Phân quyền» trên pill mobile; tab cuối luôn `/menu` (access vẫn trong lưới menu).

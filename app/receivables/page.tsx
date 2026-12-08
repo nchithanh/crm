@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/skeletons";
 import { Badge, Card, inputClassInline } from "@/components/ui";
 import { AgingCard, FinanceTabs, KpiCard } from "@/components/finance/widgets";
 import { canCollect, canSeeMoney, isMaStudioMode } from "@/lib/access";
@@ -17,7 +18,7 @@ import { useStudioBranch } from "@/stores/branch-store";
 export default function FinanceDebtsPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const { installments, payments, students, reload } = useFinanceData();
+  const { installments, payments, students, reload, loading } = useFinanceData();
   const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();
   const [tab, setTab] = useState("overview");
@@ -58,6 +59,10 @@ export default function FinanceDebtsPage() {
         <p className="mt-2 text-sm text-slate-500">{t.money.teacher}</p>
       </div>
     );
+  }
+
+  if (ma && loading) {
+    return <TableSkeleton />;
   }
 
   function statusBadge(st: ReturnType<typeof debtUiStatus>) {

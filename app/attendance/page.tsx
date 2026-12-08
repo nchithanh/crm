@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { QrCode, Users } from "lucide-react";
+import { PageListSkeleton } from "@/components/skeletons";
 import { Button, inputClass } from "@/components/ui";
 import { CrmModalShell, useOverlayClose } from "@/components/crm-overlay";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,7 @@ export default function AttendancePage() {
   const role = useAuthStore((s) => s.user?.role);
   const seeContact = canSeeContact(role);
   const ma = isMaStudioMode();
-  const { classes, courses, rooms, users } = useAttendanceClasses();
+  const { classes, courses, rooms, users, loading: classesLoading } = useAttendanceClasses();
   const sessions = classes;
   const today = localDayKey();
   const { classId: classFromQuery } = usePageQuery();
@@ -166,6 +167,10 @@ export default function AttendancePage() {
   const teacher = users.find((u) => u.id === session?.teacherId);
   const room = rooms.find((r) => r.id === session?.roomId);
   const course = courses.find((c) => c.id === session?.courseId);
+
+  if (ma && classesLoading && classes.length === 0) {
+    return <PageListSkeleton />;
+  }
 
   return (
     <div className="pb-36 lg:pb-28">

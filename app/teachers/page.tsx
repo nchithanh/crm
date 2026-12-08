@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
+import { PageListSkeleton } from "@/components/skeletons";
 import { TeacherDrawer } from "@/components/teacher-drawer";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { canManageCatalog, canSeeContact, isMaStudioMode } from "@/lib/access";
@@ -140,6 +141,10 @@ export default function TeachersPage() {
   }
 
   const editing = editId ? teachers.find((u) => u.id === editId) : undefined;
+
+  if (maMode && maData.loading && teachers.length === 0) {
+    return <PageListSkeleton />;
+  }
 
   return (
     <div>

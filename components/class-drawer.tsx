@@ -6,6 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
+import { DrawerSkeleton } from "@/components/skeletons";
 import { canCourseAction, canManageCatalog, isMaStudioMode } from "@/lib/access";
 import { cancelSession, setAttendance, updateSession } from "@/lib/actions";
 import { apiUpdateClass } from "@/lib/api/crm-classes";
@@ -102,7 +103,7 @@ export function ClassDrawer({
   if (klass === undefined) {
     return (
       <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
-        <div className="p-6 text-sm text-slate-500">{t.common.loading}</div>
+        <DrawerSkeleton />
       </CrmDrawerShell>
     );
   }

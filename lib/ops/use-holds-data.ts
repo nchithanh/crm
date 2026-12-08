@@ -28,6 +28,7 @@ export type HoldAction = "approve" | "reject" | "end";
 
 export type HoldsData = {
   views: HoldView[];
+  loading: boolean;
   /** "" khi thành công; chuỗi là lỗi hiển thị. */
   decide: (id: string, action: HoldAction, rejectReason?: string) => Promise<string>;
   reload: () => void;
@@ -59,18 +60,26 @@ export function useHoldsData(): HoldsData {
   const dEnrollments = useLiveQuery(() => (ma ? [] : db.subscriptions.toArray()), [ma]) ?? [];
 
   const [maViews, setMaViews] = useState<HoldView[]>([]);
+  const [loading, setLoading] = useState(ma);
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => setTick((n) => n + 1), []);
 
   useEffect(() => {
-    if (!ma) return;
+    if (!ma) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
+    setLoading(true);
     void fetchMaHolds()
       .then((rows) => {
         if (alive) setMaViews(rows.map(fromMa));
       })
       .catch(() => {
         if (alive) setMaViews([]);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => {
       alive = false;
@@ -96,7 +105,7 @@ export function useHoldsData(): HoldsData {
     [ma, user, reload],
   );
 
-  if (ma) return { views: maViews, decide, reload };
+  if (ma) return { views: maViews, loading, decide, reload };
 
   const views: HoldView[] = dHolds.map((h) => {
     const student = dStudents.find((s) => s.id === h.studentId);
@@ -121,5 +130,5 @@ export function useHoldsData(): HoldsData {
     };
   });
 
-  return { views, decide, reload };
+  return { views, loading: false, decide, reload };
 }

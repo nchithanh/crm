@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { ListFilter } from "lucide-react";
 import { ClassDrawer } from "@/components/class-drawer";
 import { ScheduleFilterDrawer, type ScheduleFilterSelection } from "@/components/schedule-filter-drawer";
+import { CalendarSkeleton } from "@/components/skeletons";
 import { Button, inputClass } from "@/components/ui";
 import { canEditSchedule, isMaStudioMode } from "@/lib/access";
 import { addOneOffSession, moveSession, syncSessionClock } from "@/lib/actions";
@@ -280,6 +281,10 @@ export default function SchedulePage() {
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     a.download = `lich-${today}.csv`;
     a.click();
+  }
+
+  if (maMode && maData.loading && sessions.length === 0) {
+    return <CalendarSkeleton />;
   }
 
   async function syncView() {

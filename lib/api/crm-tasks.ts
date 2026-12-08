@@ -130,17 +130,12 @@ export function mapApiParent(p: ApiParent): TaskParent {
 }
 
 export function mapApiStaff(s: ApiStaff): User {
-  const role = (["boss", "owner", "reception", "teacher", "marketing", "accountant"] as const).includes(
-    s.role as User["role"],
-  )
-    ? (s.role as User["role"])
-    : "owner";
   return {
     id: String(s.id),
     name: s.name,
     email: s.username,
     phone: s.phone ?? "",
-    role,
+    role: (s.role || "owner") as User["role"],
     pin: "",
     avatarColor: s.avatar_color?.trim() || "#6554C0",
   };

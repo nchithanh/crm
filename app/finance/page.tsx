@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight, Banknote, Wallet } from "lucide-react";
+import { OverviewSkeleton } from "@/components/skeletons";
 import { Card, ctaOutline, ctaPrimary } from "@/components/ui";
 import {
   AgingCard,
@@ -11,7 +12,7 @@ import {
   KpiCard,
   useRangeState,
 } from "@/components/finance/widgets";
-import { canSeeMoney } from "@/lib/access";
+import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import {
   agingSums,
   collectionSeries,
@@ -30,7 +31,8 @@ import { useStudioBranch } from "@/stores/branch-store";
 export default function FinanceOverviewPage() {
   const { t } = useI18n();
   const role = useAuthStore((s) => s.user?.role);
-  const { payments, installments, students } = useFinanceData();
+  const ma = isMaStudioMode();
+  const { payments, installments, students, loading } = useFinanceData();
   const { branchId } = useStudioBranch();
   const branch = branchId === "all" ? null : branchId;
   const range = useRangeState("month");
@@ -55,6 +57,10 @@ export default function FinanceOverviewPage() {
         <p className="mt-2 text-sm text-slate-500">{t.money.teacher}</p>
       </div>
     );
+  }
+
+  if (ma && loading) {
+    return <OverviewSkeleton />;
   }
 
   return (

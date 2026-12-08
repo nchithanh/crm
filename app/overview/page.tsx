@@ -24,6 +24,7 @@ import {
   YAxis,
 } from "recharts";
 import { FeeRemindButton } from "@/components/finance/fee-reminders";
+import { OverviewSkeleton } from "@/components/skeletons";
 import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
 import { useFinanceData } from "@/lib/finance/use-finance-data";
@@ -244,7 +245,7 @@ export default function DashboardPage() {
   const [aiOpen, setAiOpen] = useState(false);
 
   const ready = maMode
-    ? !maCatalog.loading
+    ? !maCatalog.loading && !finance.loading
     : Boolean(
         branches && students && sessions && courses && classes && rooms && users && payments && receivables && demoAttendance && demoHolds && demoLeads && demoClassStudents,
       );
@@ -492,20 +493,7 @@ export default function DashboardPage() {
   const q = branchId === "all" ? "" : `?branch=${branchId}`;
 
   if (!ready || !model) {
-    return (
-      <div className="space-y-4">
-        <div className="h-16 animate-pulse rounded-xl bg-slate-100" />
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="h-24 animate-pulse rounded-xl bg-slate-100" />
-          ))}
-        </div>
-        <div className="grid gap-4 lg:grid-cols-5">
-          <div className="h-72 animate-pulse rounded-xl bg-slate-100 lg:col-span-3" />
-          <div className="h-72 animate-pulse rounded-xl bg-slate-100 lg:col-span-2" />
-        </div>
-      </div>
-    );
+    return <OverviewSkeleton />;
   }
 
   type MetricCard = {
