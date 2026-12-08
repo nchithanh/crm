@@ -19,6 +19,7 @@ import { fetchMaBranches, type MaBranch } from "@/lib/api/crm-tasks";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
 import { roleLabel } from "@/lib/labels";
+import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Role } from "@/types";
 
@@ -48,6 +49,10 @@ export default function StaffPage() {
   const { lang, t } = useI18n();
   const me = useAuthStore((s) => s.user);
   const maMode = isMaStudioMode();
+  const customRoles = useAccessStore((s) => s.customRoles);
+  const assignableRoles: Role[] = [...MA_CREATABLE_ROLES, ...customRoles.map((c) => c.id)];
+  const labelRole = (role: string) =>
+    roleLabel(role, lang, customRoles.find((c) => c.id === role)?.name);
   const canManage = maMode && me?.role === "boss";
 
   const [staff, setStaff] = useState<MaStaff[]>([]);
@@ -93,7 +98,7 @@ export default function StaffPage() {
       name: row.name,
       username: row.username,
       password,
-      roleLabel: roleLabel(row.role, lang),
+      roleLabel: labelRole(row.role),
     });
     const result = await shareStaffCredentials(text, t.staffPage.shareTitle);
     if (result === "copied") setOk(t.staffPage.shareCopied);
@@ -291,9 +296,9 @@ export default function StaffPage() {
                 value={draft.role}
                 onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value as Role }))}
               >
-                {MA_CREATABLE_ROLES.map((r) => (
+                {assignableRoles.map((r) => (
                   <option key={r} value={r}>
-                    {roleLabel(r, lang)}
+                    {labelRole(r)}
                   </option>
                 ))}
               </select>
@@ -341,9 +346,9 @@ export default function StaffPage() {
                   value={draft.role}
                   onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value as Role }))}
                 >
-                  {MA_CREATABLE_ROLES.map((r) => (
+                  {assignableRoles.map((r) => (
                     <option key={r} value={r}>
-                      {roleLabel(r, lang)}
+                      {labelRole(r)}
                     </option>
                   ))}
                 </select>
@@ -464,7 +469,7 @@ export default function StaffPage() {
                         {u.username} · {branchLabel(u.branchId)}
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        <Badge tone={isBoss ? "info" : "neutral"}>{roleLabel(u.role, lang)}</Badge>
+                        <Badge tone={isBoss ? "info" : "neutral"}>{labelRole(u.role)}</Badge>
                         <Badge tone={u.status === "active" ? "ok" : "danger"}>
                           {u.status === "active" ? t.staffPage.statusActive : t.staffPage.statusInactive}
                         </Badge>

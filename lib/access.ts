@@ -1,5 +1,5 @@
 import type { AccessNavKey } from "@/lib/access-defaults";
-import { ACCESS_NAV_KEYS } from "@/lib/access-defaults";
+import { ACCESS_NAV_KEYS, isBuiltinMatrixRole } from "@/lib/access-defaults";
 import { getStoredAuthMode } from "@/lib/auth-mode";
 import type { TabKey } from "@/lib/tabs";
 import { taskAssigneeIds } from "@/lib/task-people";
@@ -160,48 +160,64 @@ function isMaOpsPath(pathname: string): AccessNavKey | null {
   return null;
 }
 
+/**
+ * Base hiệu lực cho quyền cứng: builtin/boss = chính nó; custom MA = `custom_roles.base`.
+ * Không đổi hành vi 5 role hệ thống.
+ */
+export function roleBase(role: Role | undefined): string | undefined {
+  if (!role) return undefined;
+  if (role === "boss") return "boss";
+  if (isBuiltinMatrixRole(role)) return role;
+  return useAccessStore.getState().baseOf(role) ?? undefined;
+}
+
+function baseIn(role: Role | undefined, allowed: string[]) {
+  const base = roleBase(role);
+  return Boolean(base && allowed.includes(base));
+}
+
 /** Xin bảo lưu (tạo phiếu) — khớp backend HoldService. */
 export function canRequestHold(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Đặt phòng thuê — khớp backend RoomBookingService. */
 export function canBookRoom(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Tạo / tắt bán SKU (gói bán). */
 export function canManageSku(role: Role | undefined) {
-  return role === "boss" || role === "owner";
+  return baseIn(role, ["boss", "owner"]);
 }
 
 /** Bán gói cho học viên và hủy subscription. */
 export function canSellSubscription(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 export function canSeeContact(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception" || role === "marketing";
+  return baseIn(role, ["boss", "owner", "reception", "marketing"]);
 }
 
 export function canSeeMoney(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception" || role === "accountant";
+  return baseIn(role, ["boss", "owner", "reception", "accountant"]);
 }
 
 export function canApproveHold(role: Role | undefined) {
-  return role === "boss" || role === "owner";
+  return baseIn(role, ["boss", "owner"]);
 }
 
 export function canEditSchedule(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "teacher";
+  return baseIn(role, ["boss", "owner", "teacher"]);
 }
 
 export function canCollect(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception" || role === "accountant";
+  return baseIn(role, ["boss", "owner", "reception", "accountant"]);
 }
 
 export function canManageCatalog(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "reception";
+  return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Write khóa theo ma trận `courses.actions` (Boss luôn true). */
@@ -291,12 +307,12 @@ export function canMarkTaskDone(
 }
 
 export function canManagePaymentAccounts(role: Role | undefined) {
-  return role === "boss" || role === "owner";
+  return baseIn(role, ["boss", "owner"]);
 }
 
 /** Thêm / sửa / xóa lịch quay — không áp dụng chế độ MA (xem `isMaStudioMode` ở trang). */
 export function canManagePromotions(role: Role | undefined) {
-  return role === "boss" || role === "owner" || role === "marketing";
+  return baseIn(role, ["boss", "owner", "marketing"]);
 }
 
 export function canEditAccessMatrix(role: Role | undefined) {

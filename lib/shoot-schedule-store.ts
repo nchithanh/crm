@@ -14,6 +14,8 @@ const SEED_KEY = "shootSchedule:seed:v1";
 export type ShootInput = {
   teacher: string;
   className: string;
+  /** MA: id khóa CRM; null/"" = bỏ gắn. Demo có thể bỏ qua. */
+  courseId?: string | null;
   date?: string;
   time?: string;
   branch?: ShootBranch;
@@ -60,11 +62,13 @@ export async function saveShoot(id: string | null, input: ShootInput, fallbackMo
       ? "planned"
       : input.status
     : "unscheduled";
+  const courseId = input.courseId?.trim() || undefined;
   const row: ClassShoot = {
     id: id ?? newShootId(),
     month: date ? monthOfDate(date) : fallbackMonth,
     teacher: input.teacher.trim(),
     className: input.className.trim(),
+    courseId,
     date,
     time: date ? input.time || undefined : undefined,
     branch: input.branch || undefined,

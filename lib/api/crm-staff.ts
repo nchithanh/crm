@@ -1,7 +1,10 @@
 import { crmFetch } from "@/lib/api/crm-client";
 import type { Role } from "@/types";
 
-export const MA_CREATABLE_ROLES: Role[] = ["owner", "reception", "teacher", "marketing", "accountant"];
+import { MATRIX_ROLES } from "@/lib/access-defaults";
+
+/** 5 role hệ thống — thêm custom từ access store khi render dropdown. */
+export const MA_CREATABLE_ROLES: Role[] = [...MATRIX_ROLES];
 
 export type MaStaff = {
   id: string;
@@ -24,9 +27,7 @@ type ApiStaff = {
 };
 
 function mapRole(role: string): Role {
-  return (["boss", "owner", "reception", "teacher", "marketing", "accountant"] as const).includes(role as Role)
-    ? (role as Role)
-    : "owner";
+  return role || "owner";
 }
 
 export function mapMaStaff(s: ApiStaff): MaStaff {

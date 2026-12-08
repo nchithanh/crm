@@ -8,4 +8,11 @@ Ma trận Boss: `/settings/access` → `PUT /crm/{org}/access`.
 - `homePathForRole` MA: ưu tiên `/overview` nếu có nav.  
 - Teacher: ẩn PII HV trên UI khi API trả phone rỗng.
 
+## Role tùy chỉnh (MA, optional theo merchant)
+
+- 5 role hệ thống + Boss **không đổi**. Studio có thể thêm role riêng (`custom_roles`) — Boss trên `/settings/access` («+ Thêm role», chọn base).
+- GET `/access` trả `custom_roles`; store `customRoles` + cột ma trận động.
+- Staff dropdown gồm role custom; quyền cứng FE (`canSeeMoney`…) resolve qua `roleBase()` = `base` của custom.
+- Demo Dexie: không tạo custom (chỉ MA).
+
 Chi tiết API: backend `context/crm/access.md`.

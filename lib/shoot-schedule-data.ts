@@ -19,6 +19,10 @@ export type ClassShoot = {
   stt?: number;
   teacher: string;
   className: string;
+  /** MA: khóa CRM gắn buổi quay (nullable). Demo Dexie có thể bỏ trống. */
+  courseId?: string;
+  courseCode?: string;
+  courseName?: string;
   /** YYYY-MM-DD. Undefined = chưa xếp ngày. */
   date?: string;
   /** HH:mm */

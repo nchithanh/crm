@@ -20,7 +20,9 @@ import {
   type ShootStatus,
 } from "@/lib/shoot-schedule-data";
 import { ensureShootSeed, isValidShootDate } from "@/lib/shoot-schedule-store";
+import { fetchMaCourses, type MaCourse } from "@/lib/api/crm-courses";
 import { fetchMaShoots } from "@/lib/api/crm-shoot-schedule";
+import { fetchMaTeachers } from "@/lib/api/crm-teachers";
 import {
   SHOOT_CHANGED_EVENT,
   deleteShootAny,
@@ -30,6 +32,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
+import type { User } from "@/types";
 
 type Tab = "classes" | "schedule";
 type BranchFilter = "all" | ShootBranch;
@@ -177,8 +180,10 @@ function ShootForm({
   onCancel: () => void;
 }) {
   const { t } = useI18n();
+  const maMode = isMaStudioMode();
   const [teacher, setTeacher] = useState(initial?.teacher ?? "");
   const [className, setClassName] = useState(initial?.className ?? "");
+  const [courseId, setCourseId] = useState(initial?.courseId ?? "");
   const [date, setDate] = useState(initial?.date ?? "");
   const [time, setTime] = useState(initial?.time ?? "");
   const [branch, setBranch] = useState<ShootBranch | "">(initial?.branch ?? "");
@@ -188,6 +193,33 @@ function ShootForm({
   const [music, setMusic] = useState(initial?.music ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [courses, setCourses] = useState<MaCourse[]>([]);
+  const [teachers, setTeachers] = useState<User[]>([]);
+
+  useEffect(() => {
+    if (!maMode) return;
+    let cancelled = false;
+    void Promise.all([fetchMaCourses().catch(() => [] as MaCourse[]), fetchMaTeachers().catch(() => [] as User[])]).then(
+      ([c, u]) => {
+        if (cancelled) return;
+        setCourses(c);
+        setTeachers(u);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [maMode]);
+
+  function applyCourse(nextId: string) {
+    setCourseId(nextId);
+    if (!nextId) return;
+    const course = courses.find((c) => c.id === nextId);
+    if (!course) return;
+    setClassName(course.name);
+    const teacherName = teachers.find((u) => u.id === course.teacherId)?.name?.trim();
+    if (teacherName) setTeacher(teacherName);
+  }
 
   async function onSubmit() {
     if (busy) return;
@@ -207,6 +239,7 @@ function ShootForm({
         {
           teacher,
           className,
+          courseId: maMode ? courseId || null : undefined,
           date: date || undefined,
           time: time || undefined,
           branch: branch || undefined,
@@ -235,6 +268,21 @@ function ShootForm({
         void onSubmit();
       }}
     >
+      {maMode ? (
+        <Field label={t.shoot.fCourse}>
+          <select className={inputClass} value={courseId} onChange={(e) => applyCourse(e.target.value)}>
+            <option value="">{t.shoot.fCourseNone}</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.code ? `${c.code} · ` : ""}
+                {c.name}
+                {c.studentCount > 0 ? ` (${c.studentCount})` : ""}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">{t.shoot.fCourseHint}</p>
+        </Field>
+      ) : null}
       <Field label={`${t.shoot.fTeacher} *`}>
         <input className={inputClass} value={teacher} onChange={(e) => setTeacher(e.target.value)} />
       </Field>
@@ -379,6 +427,14 @@ function ShootDrawer({
               <div>
                 <dt className="text-slate-500">{t.shoot.colClass}</dt>
                 <dd className="mt-0.5 font-medium">{selected.className || t.shoot.dash}</dd>
+              </div>
+              <div>
+                <dt className="text-slate-500">{t.shoot.fCourse}</dt>
+                <dd className="mt-0.5 font-medium">
+                  {selected.courseName || selected.courseCode
+                    ? `${selected.courseCode ? `${selected.courseCode} · ` : ""}${selected.courseName ?? ""}`.trim()
+                    : t.shoot.fCourseNone}
+                </dd>
               </div>
               <div>
                 <dt className="text-slate-500">{t.shoot.colBranch}</dt>

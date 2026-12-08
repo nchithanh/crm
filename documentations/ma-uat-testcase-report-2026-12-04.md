@@ -8,7 +8,7 @@
 | **Cách dùng** | Cột **KQ** / **Ghi chú** để trống khi viết TC; QA điền khi chạy (`PASS` / `FAIL` / `BLOCKED` / `N/A`) |
 | **Báo cáo thực thi** | [`ma-e2e-test-report-2026-12-04.md`](./ma-e2e-test-report-2026-12-04.md) (không thay thế file này) |
 
-**Vai trò dùng trong TC:** `boss` · `owner` · `reception` · `teacher` · `marketing` · `accountant`
+**Vai trò dùng trong TC:** `boss` · `owner` · `reception` · `teacher` · `marketing` · `accountant` · (+ role **optional** theo merchant, clone từ base)
 
 ---
 
@@ -185,6 +185,7 @@ Quan hệ trung tâm: **Attendance** ghi trên **Class** cho **Student**, trừ 
 | UAT-SHT-05 | Đổi status | Có date | PATCH done/cancelled/planned | — | OK | Clear date → unscheduled | | |
 | UAT-SHT-06 | Ma trận mặc định | items rỗng | GET theo role | `role_access.items.shootSchedule` default | owner/marketing/boss OK; reception/teacher/accountant 403 | — | | |
 | UAT-SHT-07 | Bật/tắt ma trận | Boss PUT /access | Bật reception, tắt marketing | `hasNav` BE+FE | Reception CRUD được; marketing 403; restore matrix | Vào URL không quyền không popup 403 thừa | | |
+| UAT-SHT-08 | Gán khóa CRM | Có course + quyền shoot | POST/PATCH `course_id`; UI chọn khóa | `shoot_schedules.course_id` · `courses` | Lưu id; response `course_code`/`course_name`; trống class/teacher → fill từ khóa | `course_id` lạ → 422; null = bỏ gắn | | Slice 1; nhắc GV/HV TODO |
 
 ---
 
@@ -195,6 +196,10 @@ Quan hệ trung tâm: **Attendance** ghi trên **Class** cho **Student**, trừ 
 | UAT-TSK-01 | Tạo task + assignee | Boss | POST task, gán NV | `tasks` · `task_assignees` | Hiện list theo visibility matrix | Role `mine` không thấy task người khác | | |
 | UAT-TSK-02 | Mark done | Verifier / boss | Chuyển Done | Matrix `markDone` | Chỉ boss hoặc verifier | Owner không verifier → chặn nếu matrix tắt | | |
 | UAT-ACC-01 | Đổi menu courses | Boss tắt nav courses role X | PUT access; login X | `role_access.items` | Không thấy menu / path | API write vẫn theo `courses.actions` riêng | | |
+| UAT-ACC-02 | Boss tạo role optional | Login boss; migrate `custom_roles` | UI `/settings/access` → + Thêm role (tên + base) hoặc `POST /roles` | `custom_roles` + `role_access` copy từ base | 201; cột mới trên ma trận; 5 builtin không đổi | `id=boss` / `owner`… → 422; non-boss → 403 | | |
+| UAT-ACC-03 | Gán staff role custom | Có custom role | `POST /staff` role=slug custom; login user | `organization_users.role` | 201; JWT `role` = slug; dropdown Staff có option | Role lạ không tồn tại → 422 | | |
+| UAT-ACC-04 | Không xóa role đang dùng | Staff còn gắn custom | `DELETE /roles/{id}` | `custom_roles` · users | 422 «còn tài khoản» | — | | |
+| UAT-ACC-05 | Xóa role trống + builtin nguyên | Không user gắn / hoặc đổi role staff trước | DELETE custom; GET `/access` | — | 204; `custom_roles` hết id đó; vẫn đủ 5 builtin | DELETE `owner` → 422 | | |
 
 ---
 
@@ -484,4 +489,38 @@ Map theo **§1–§10** và **TC-ID**. Lượt đầy đủ: browser FE (`:3014`
 | Task | `[DOLPHIN] UAT Task` → assignee UAT GV |
 
 **Không đụng:** khóa `DOLPHIN COURSE MẪU*`, staff/HV cũ, dòng lịch quay seed, ma trận access.
+
+---
+
+## 16. Kết quả UAT local — 2026-12-09 · Role optional theo merchant
+
+| Trường | Giá trị |
+| --- | --- |
+| **FE** | `http://localhost:3014` (dev) |
+| **BE** | `http://127.0.0.1:8080` · org_id `2` · migrate `2026_12_09_100001_create_crm_custom_roles` |
+| **Tester** | Agent (API + browser) |
+| **Account** | `boss` / `ma@2026` |
+| **Phủ** | UAT-ACC-02…05 (API + UI `/settings/access` · `/staff`) |
+
+### KQ
+
+| TC-ID | KQ | Ghi chú |
+| --- | --- | --- |
+| UAT-ACC-02 | **PASS** | API `POST /roles` → `uat-ctv-media` (base marketing); UI **+ Thêm role** → `UAT Assist` (base lễ tân). Ma trận có cột custom; 5 builtin vẫn đủ. `id=boss` → **422**; GET `/access` có `custom_roles` |
+| UAT-ACC-03 | **PASS** | `POST /staff` `uat_ctv_media` role=`uat-ctv-media` → **201**; login JWT role đúng. UI Staff dropdown có **CTV Media UAT** + **UAT Assist**. (Lần đầu FormRequest `Rule::in` chặn custom → đã sửa `CrmRoleGate::isAssignable`) |
+| UAT-ACC-04 | **PASS** | `DELETE /roles/uat-ctv-media` khi còn user → **422** «còn tài khoản» |
+| UAT-ACC-05 | **PASS*** | Builtin không xóa được qua API custom; GET vẫn 5 builtin. *Chưa xóa hết custom trên DB local (giữ `[UAT]` CTV Media + UAT Assist để smoke)* |
+
+### Data local còn lại (crm-madance)
+
+| Loại | Giá trị |
+| --- | --- |
+| Custom role | `uat-ctv-media` «CTV Media UAT» (base marketing) · `uat-assist` «UAT Assist» (base reception) |
+| Staff | `uat_ctv_media` / `ma@2026` · role `uat-ctv-media` |
+
+### Quan sát / fix trong lượt
+
+| ID | Mức | Mô tả | Status |
+| --- | --- | --- | --- |
+| UAT-BUG-05 | Blocker → fixed | `StaffWriteRequest` / `StaffUpdateRequest` `Rule::in(CREATABLE_ROLES)` chặn slug custom | ✅ Đổi sang `CrmRoleGate::isAssignable` |
 

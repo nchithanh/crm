@@ -2,6 +2,7 @@ import type { NavItemKey } from "@/lib/nav";
 import type { TabKey } from "@/lib/tabs";
 import { TAB_DEFS } from "@/lib/tabs";
 import type {
+  BuiltinRole,
   CourseAccess,
   CourseAccessKey,
   Role,
@@ -11,12 +12,16 @@ import type {
   TaskVisibility,
 } from "@/types";
 
-/** Role có cột trong ma trận (Boss luôn bật, không lưu override). */
-export type MatrixRole = Exclude<Role, "boss">;
+/** 5 role hệ thống có cột ma trận (Boss luôn full, không lưu). Custom = optional theo merchant. */
+export type MatrixRole = Exclude<BuiltinRole, "boss">;
 
 export const MATRIX_ROLES: MatrixRole[] = ["owner", "reception", "teacher", "marketing", "accountant"];
 
-export const ALL_ROLES: Role[] = ["boss", "owner", "reception", "teacher", "marketing", "accountant"];
+export const ALL_ROLES: BuiltinRole[] = ["boss", "owner", "reception", "teacher", "marketing", "accountant"];
+
+export function isBuiltinMatrixRole(role: string): role is MatrixRole {
+  return (MATRIX_ROLES as string[]).includes(role);
+}
 
 /** Toàn bộ action keys (persist / helpers). */
 export const TASK_ACCESS_KEYS: TaskAccessKey[] = [
@@ -285,14 +290,22 @@ export function defaultAllRoleAccess(): RoleAccess[] {
   return MATRIX_ROLES.map(defaultRoleAccess);
 }
 
-export function mergeWithDefaults(row: RoleAccess | undefined, role: MatrixRole): RoleAccess {
-  const base = defaultRoleAccess(role);
-  if (!row) return base;
+/**
+ * Merge row API/Dexie với default của `base` (builtin hoặc base của custom).
+ * `id` giữ slug thật (có thể khác base khi custom).
+ */
+export function mergeWithDefaults(
+  row: RoleAccess | undefined,
+  baseRole: MatrixRole,
+  id: string = baseRole,
+): RoleAccess {
+  const base = defaultRoleAccess(baseRole);
+  if (!row) return { ...base, id };
   return {
-    id: role,
+    id,
     items: { ...base.items, ...row.items },
     tabs: { ...base.tabs, ...row.tabs },
-    tasks: mergeTaskAccess(row.tasks, role),
-    courses: mergeCourseAccess(row.courses, role),
+    tasks: mergeTaskAccess(row.tasks, baseRole),
+    courses: mergeCourseAccess(row.courses, baseRole),
   };
 }
