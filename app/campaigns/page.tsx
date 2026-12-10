@@ -8,6 +8,7 @@ import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { canManagePromotions } from "@/lib/access";
 import { createSocialPost, setSocialPostStatus } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -66,6 +67,7 @@ export default function CampaignsPage() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState("");
+  const guard = useConfirmAction();
   const createClose = useOverlayClose(() => setCreating(false));
 
   const sorted = useMemo(
@@ -187,7 +189,17 @@ export default function CampaignsPage() {
                         type="button"
                         className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
                         aria-label={paused ? t.campaigns.resume : t.campaigns.pause}
-                        onClick={() => void setSocialPostStatus(post.id, paused ? "active" : "paused")}
+                        onClick={() =>
+                          guard.ask(
+                            {
+                              title: paused ? "Chạy lại chiến dịch?" : "Tạm dừng chiến dịch?",
+                              message: `«${post.title}» sẽ ${paused ? "chạy lại" : "tạm dừng"}.`,
+                              confirmLabel: paused ? t.campaigns.resume : t.campaigns.pause,
+                              tone: paused ? "primary" : "danger",
+                            },
+                            () => setSocialPostStatus(post.id, paused ? "active" : "paused"),
+                          )
+                        }
                       >
                         {paused ? <Play className="size-3.5" aria-hidden /> : <Pause className="size-3.5" aria-hidden />}
                       </button>
@@ -233,7 +245,20 @@ export default function CampaignsPage() {
             <Field label={t.campaigns.note}>
               <textarea className={inputClass} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
-            <Button type="button" disabled={busy || !title.trim()} onClick={() => void onCreate()}>
+            <Button
+              type="button"
+              disabled={busy || !title.trim()}
+              onClick={() =>
+                guard.ask(
+                  {
+                    title: "Tạo chiến dịch?",
+                    message: `«${title.trim()}» · ${channelLabel(channel, lang)}. Link công khai sẽ được tạo và sao chép.`,
+                    confirmLabel: t.campaigns.save,
+                  },
+                  onCreate,
+                )
+              }
+            >
               {t.campaigns.save}
             </Button>
             {copied ? <p className="text-sm text-emerald-600">{t.campaigns.copied}</p> : null}
@@ -241,6 +266,7 @@ export default function CampaignsPage() {
           </div>
         </CrmDrawerShell>
       ) : null}
+      {guard.dialog}
     </div>
   );
 }

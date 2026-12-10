@@ -16,6 +16,7 @@ import { tabKeyFor } from "@/lib/tabs";
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
+import { useConfirmAction } from "@/components/confirm-action";
 import type { Room } from "@/types";
 
 type Tab = "list" | "calendar";
@@ -179,16 +180,30 @@ function RoomForm({
   const [note, setNote] = useState(room?.note ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const guard = useConfirmAction();
 
-  async function save() {
+  /** Validate trước; popup xác nhận; lỗi lưu throw về popup. */
+  function askSave() {
     if (busy) return;
+    if (!name.trim()) {
+      setError(t.catalog.needFields);
+      return;
+    }
+    setError("");
+    const branchName = branches.find((b) => b.id === branchId)?.name;
+    guard.ask(
+      {
+        title: room ? "Lưu thay đổi phòng?" : "Thêm phòng mới?",
+        message: `${name.trim()}${branchName ? ` · ${branchName}` : ""} · sức chứa ${Number(capacity) || 0}. ${room ? "Thông tin phòng sẽ được cập nhật." : "Phòng sẽ được thêm vào danh sách."}`,
+        confirmLabel: t.common.save,
+      },
+      doSave,
+    );
+  }
+
+  async function doSave() {
     if (maMode) {
-      if (!name.trim()) {
-        setError(t.catalog.needFields);
-        return;
-      }
       setBusy(true);
-      setError("");
       try {
         if (room) {
           await apiUpdateRoom({ id: room.id, name, floor, capacity: Number(capacity) || 0, note });
@@ -196,8 +211,6 @@ function RoomForm({
           await apiCreateRoom({ name, branchId, floor, capacity: Number(capacity) || 0, note });
         }
         onDone();
-      } catch (e) {
-        setError(e instanceof Error ? e.message : t.catalog.needFields);
       } finally {
         setBusy(false);
       }
@@ -207,11 +220,12 @@ function RoomForm({
     const code = room
       ? await updateRoom({ id: room.id, name, floor, capacity: Number(capacity) || 0, note })
       : await createRoom({ name, branchId, floor, capacity: Number(capacity) || 0, note });
-    setError(code ? t.catalog.needFields : "");
-    if (!code) onDone();
+    if (code) throw new Error(t.catalog.needFields);
+    onDone();
   }
 
   return (
+    <>
     <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <Field label={t.common.room}><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
       {room ? null : (
@@ -227,8 +241,10 @@ function RoomForm({
       {error ? <p className="text-sm text-rose-700">{error}</p> : null}
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={onDone}>{t.common.cancel}</Button>
-        <Button type="button" disabled={busy} onClick={() => void save()}>{t.common.save}</Button>
+        <Button type="button" disabled={busy} onClick={askSave}>{t.common.save}</Button>
       </div>
     </div>
+    {guard.dialog}
+    </>
   );
 }

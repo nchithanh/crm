@@ -8,6 +8,7 @@ import { Button, Card, ctaGhost, inputClass } from "@/components/ui";
 import { TransferQr } from "@/components/finance/transfer-qr";
 import { PromotionPicker } from "@/components/promotion-picker";
 import { applyPromotionToInstallment, payReceivable } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { MaCollectFeesView } from "@/components/ma-collect-fees-view";
 import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
@@ -35,6 +36,7 @@ export default function FinanceCollectPage() {
 
 function DemoFinanceCollectPage() {
   const { t } = useI18n();
+  const guard = useConfirmAction();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;
   const settings = useLiveQuery(() => db.settings.toCollection().first(), []);
@@ -141,6 +143,18 @@ function DemoFinanceCollectPage() {
     setCheckoutOpen(true);
   }
 
+  function askApplyPromo() {
+    if (!target || !promotionId) return;
+    guard.ask(
+      {
+        title: "Áp khuyến mãi cho khoản thu?",
+        message: `«${target.title}» · ${student?.name ?? ""}`,
+        confirmLabel: t.promo.apply,
+      },
+      applyPromo,
+    );
+  }
+
   async function applyPromo() {
     if (!target || !promotionId) return;
     setBusy(true);
@@ -150,13 +164,25 @@ function DemoFinanceCollectPage() {
       codes: splitCodes(promoCodes),
     });
     setBusy(false);
-    if (err) {
-      setError(err);
-      return;
-    }
+    if (err) throw new Error(err);
     setError("");
     setPromotionId("");
     setPromoCodes("");
+  }
+
+  function askConfirmPay() {
+    if (!target) return;
+    const isDebt = uiMethod === "debt";
+    guard.ask(
+      {
+        title: isDebt ? "Giữ khoản nợ này?" : "Xác nhận thu tiền?",
+        message: isDebt
+          ? `«${target.title}» · ${student?.name ?? ""} · chưa thu, ghi nhận công nợ.`
+          : `${student?.name ?? ""} · ${target.title} · ${formatVnd(payAmount)}`,
+        confirmLabel: isDebt ? t.money.keepDebt : t.common.confirm,
+      },
+      confirmPay,
+    );
   }
 
   async function confirmPay() {
@@ -185,10 +211,7 @@ function DemoFinanceCollectPage() {
       actorId: user?.id ?? "",
     });
     setBusy(false);
-    if (typeof result === "string") {
-      setError(result);
-      return;
-    }
+    if (typeof result === "string") throw new Error(result);
     setCheckoutOpen(false);
     setReceipt({
       id: result.id,
@@ -207,6 +230,7 @@ function DemoFinanceCollectPage() {
   }
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -267,7 +291,7 @@ function DemoFinanceCollectPage() {
                 />
               ) : null}
               {target && target.paid === 0 && !targetSub?.promotionId && promotionId ? (
-                <Button type="button" variant="outline" className="min-h-10" disabled={busy} onClick={() => void applyPromo()}>{t.promo.apply}</Button>
+                <Button type="button" variant="outline" className="min-h-10" disabled={busy} onClick={askApplyPromo}>{t.promo.apply}</Button>
               ) : null}
 
               {target ? (
@@ -426,7 +450,7 @@ function DemoFinanceCollectPage() {
 
             <div className="mt-4 flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setCheckoutOpen(false)}>{t.common.cancel}</Button>
-              <Button className="flex-1" disabled={busy} onClick={() => void confirmPay()}>
+              <Button className="flex-1" disabled={busy} onClick={askConfirmPay}>
                 {uiMethod === "debt" ? t.money.keepDebt : t.common.confirm}
               </Button>
             </div>
@@ -467,5 +491,7 @@ function DemoFinanceCollectPage() {
         </div>
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }

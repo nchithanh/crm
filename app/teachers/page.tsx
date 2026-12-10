@@ -1,5 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { setOpenParam } from "@/lib/open-param";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -16,6 +19,7 @@ import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
 import { levelLabel } from "@/lib/rules";
 import { cn, initials, localDayKey } from "@/lib/utils";
+import { useConfirmAction } from "@/components/confirm-action";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import type { Level, TeacherStatus, User } from "@/types";
@@ -68,7 +72,8 @@ export default function TeachersPage() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get("open"));
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("teacher");
     if (id) setOpenId(id);
@@ -138,6 +143,7 @@ export default function TeachersPage() {
     setEditId(id);
     setFormMode("edit");
     setOpenId(null);
+    setOpenParam(null);
   }
 
   const editing = editId ? teachers.find((u) => u.id === editId) : undefined;
@@ -197,7 +203,7 @@ export default function TeachersPage() {
               <li key={teacher.id}>
                 <button
                   type="button"
-                  onClick={() => setOpenId(teacher.id)}
+                  onClick={() => { setOpenId(teacher.id); setOpenParam(teacher.id); }}
                   className={cn("grid w-full grid-cols-[minmax(0,1fr)_6rem] items-center gap-x-2 px-3 py-4 text-left hover:bg-black/5 lg:gap-x-3 lg:px-4", seeContact ? "lg:grid-cols-[minmax(8rem,1.2fr)_minmax(6rem,0.7fr)_minmax(6.5rem,0.8fr)_minmax(6rem,0.9fr)_4.5rem_5.5rem_4.5rem_5.5rem]" : "lg:grid-cols-[minmax(8rem,1.3fr)_minmax(6rem,0.8fr)_minmax(6rem,1fr)_4.5rem_5.5rem_4.5rem_5.5rem]")}
                 >
                   <span className="flex min-w-0 items-center gap-3">
@@ -238,7 +244,7 @@ export default function TeachersPage() {
         <TeacherDrawer
           key={openId}
           teacherId={openId}
-          onClose={() => setOpenId(null)}
+          onClose={() => (setOpenId(null), setOpenParam(null))}
           onEdit={canEdit ? openEdit : undefined}
           maData={
             maMode
@@ -303,6 +309,7 @@ function TeacherFormDrawer({
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const guard = useConfirmAction();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -327,12 +334,29 @@ function TeacherFormDrawer({
     setLevels((cur) => (cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]));
   }
 
-  async function save() {
+  /** Validate trước; sau đó popup xác nhận. Lỗi throw về popup (popup giữ nguyên). */
+  function askSave() {
     if (busy) return;
-    setBusy(true);
+    if (maMode && !teacher && (!name.trim() || !username.trim() || password.length < 6)) {
+      setError(t.teachers.needFields);
+      return;
+    }
     setError("");
-    if (maMode) {
-      try {
+    const branchName = branches.find((b) => b.id === branchId)?.name;
+    guard.ask(
+      {
+        title: teacher ? "Lưu thay đổi giáo viên?" : "Thêm giáo viên mới?",
+        message: `${name.trim() || "—"}${branchName ? ` · ${branchName}` : ""}. ${teacher ? "Hồ sơ giáo viên sẽ được cập nhật." : "Giáo viên sẽ được thêm vào danh sách."}`,
+        confirmLabel: teacher ? "Lưu thay đổi" : "Thêm giáo viên",
+      },
+      doSave,
+    );
+  }
+
+  async function doSave() {
+    setBusy(true);
+    try {
+      if (maMode) {
         if (teacher) {
           const updated = await apiUpdateTeacher({
             id: teacher.id,
@@ -346,11 +370,6 @@ function TeacherFormDrawer({
           });
           onSaved(updated.id);
         } else {
-          if (!name.trim() || !username.trim() || password.length < 6) {
-            setError(t.teachers.needFields);
-            setBusy(false);
-            return;
-          }
           const created = await apiCreateTeacher({
             name,
             username,
@@ -364,42 +383,30 @@ function TeacherFormDrawer({
           });
           onSaved(created.id);
         }
-      } catch (e) {
-        setError(e instanceof Error ? e.message : t.teachers.needFields);
-      } finally {
-        setBusy(false);
+        return;
       }
-      return;
-    }
 
-    const payload = {
-      name,
-      phone,
-      email,
-      branchId,
-      styles,
-      levels,
-      teacherStatus,
-      note,
-      pin: pin.trim() || undefined,
-    };
-    const code = teacher
-      ? await updateTeacher({ id: teacher.id, ...payload, teacherStatus })
-      : await createTeacher(payload);
-    setBusy(false);
-    if (code === "skills") {
-      setError(t.teachers.needSkills);
-      return;
+      const payload = {
+        name,
+        phone,
+        email,
+        branchId,
+        styles,
+        levels,
+        teacherStatus,
+        note,
+        pin: pin.trim() || undefined,
+      };
+      const code = teacher
+        ? await updateTeacher({ id: teacher.id, ...payload, teacherStatus })
+        : await createTeacher(payload);
+      if (code === "skills") throw new Error(t.teachers.needSkills);
+      if (code === "pin") throw new Error(t.teachers.needPin);
+      if (code === "fields") throw new Error(t.teachers.needFields);
+      onSaved(teacher?.id ?? code);
+    } finally {
+      setBusy(false);
     }
-    if (code === "pin") {
-      setError(t.teachers.needPin);
-      return;
-    }
-    if (code === "fields") {
-      setError(t.teachers.needFields);
-      return;
-    }
-    onSaved(teacher?.id ?? code);
   }
 
   const allStyles = [...new Set([...styleOptions, ...styles])];
@@ -513,9 +520,10 @@ function TeacherFormDrawer({
         </div>
         <footer className="flex gap-2 border-t border-[var(--border)] px-5 py-4">
           <Button type="button" variant="outline" onClick={onClose}>{t.common.cancel}</Button>
-          <Button type="button" disabled={busy} onClick={() => void save()}>{t.common.save}</Button>
+          <Button type="button" disabled={busy} onClick={askSave}>{t.common.save}</Button>
         </footer>
       </aside>
+      {guard.dialog}
     </div>
   );
 }

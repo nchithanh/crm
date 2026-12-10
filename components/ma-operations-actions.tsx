@@ -2,88 +2,104 @@
 
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Button, Card, ctaOutline, inputClass } from "@/components/ui";
 import { apiRequestHold, apiCreateRoomBooking, apiUpdateRoomBookingStatus } from "@/lib/api/crm-operations";
 import { fetchMaRooms, type MaRoom } from "@/lib/api/crm-rooms";
 import { fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
 import { useStudioBranch } from "@/stores/branch-store";
 
-/** Nút + modal xin bảo lưu (chỉ MA; boss/owner/reception). */
-export function MaHoldRequestButton({ onCreated }: { onCreated: () => void }) {
-  const [open, setOpen] = useState(false);
+/** Modal xin bảo lưu (chỉ MA; boss/owner/reception). `presetStudentId` khóa sẵn học viên (dùng từ drawer học viên). */
+export function MaHoldRequestModal({
+  onClose,
+  onCreated,
+  presetStudentId,
+}: {
+  onClose: () => void;
+  onCreated: () => void;
+  presetStudentId?: string;
+}) {
   const [students, setStudents] = useState<MaStudent[]>([]);
-  const [studentId, setStudentId] = useState("");
+  const [studentId, setStudentId] = useState(presetStudentId ?? "");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
   const [reason, setReason] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const confirm = useConfirmAction();
 
   useEffect(() => {
-    if (!open) return;
+    if (presetStudentId) return;
     void fetchMaStudents().then(setStudents).catch(() => setStudents([]));
-  }, [open]);
+  }, [presetStudentId]);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      await apiRequestHold({ studentId, fromDay, toDay, reason });
-      setOpen(false);
-      setStudentId("");
-      setFromDay("");
-      setToDay("");
-      setReason("");
-      onCreated();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không tạo được phiếu bảo lưu.");
-    } finally {
-      setSaving(false);
-    }
+  /** Lỗi API throw vào popup xác nhận, popup giữ nguyên để sửa. */
+  const save = async () => {
+    await apiRequestHold({ studentId, fromDay, toDay, reason });
+    onClose();
+    onCreated();
   };
 
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const who = presetStudentId ? "" : (students.find((st) => st.id === studentId)?.name ?? "");
+    confirm.ask(
+      {
+        title: "Gửi yêu cầu bảo lưu?",
+        message: `${who ? `${who}: ` : ""}bảo lưu từ ${fromDay} đến ${toDay}. Yêu cầu cần được duyệt trước khi có hiệu lực.`,
+        confirmLabel: "Gửi yêu cầu",
+      },
+      save,
+    );
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
+      <form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Xin bảo lưu</h2>
+          <button type="button" aria-label="Đóng" onClick={onClose} className="text-slate-500">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="mt-4 space-y-3">
+          {presetStudentId ? null : (
+            <select className={inputClass} required value={studentId} onChange={(e) => setStudentId(e.target.value)}>
+              <option value="">Chọn học viên</option>
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          )}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-sm text-slate-600">
+              Từ ngày
+              <input type="date" required className={`${inputClass} mt-1`} value={fromDay} onChange={(e) => setFromDay(e.target.value)} />
+            </label>
+            <label className="text-sm text-slate-600">
+              Đến ngày
+              <input type="date" required className={`${inputClass} mt-1`} value={toDay} onChange={(e) => setToDay(e.target.value)} />
+            </label>
+          </div>
+          <textarea className={inputClass} required rows={3} placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>Hủy</Button>
+          <Button type="submit" disabled={!studentId}>Gửi yêu cầu</Button>
+        </div>
+      </form>
+      {confirm.dialog}
+    </div>
+  );
+}
+
+/** Nút xin bảo lưu (chỉ MA; boss/owner/reception). */
+export function MaHoldRequestButton({ onCreated }: { onCreated: () => void }) {
+  const [open, setOpen] = useState(false);
   return (
     <>
       <Button onClick={() => setOpen(true)} className="min-h-11">
         <Plus size={16} className="mr-1 inline" /> Xin bảo lưu
       </Button>
-      {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
-          <form onSubmit={submit} className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Xin bảo lưu</h2>
-              <button type="button" aria-label="Đóng" onClick={() => setOpen(false)} className="text-slate-500">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="mt-4 space-y-3">
-              <select className={inputClass} required value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                <option value="">Chọn học viên</option>
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="text-sm text-slate-600">
-                  Từ ngày
-                  <input type="date" required className={`${inputClass} mt-1`} value={fromDay} onChange={(e) => setFromDay(e.target.value)} />
-                </label>
-                <label className="text-sm text-slate-600">
-                  Đến ngày
-                  <input type="date" required className={`${inputClass} mt-1`} value={toDay} onChange={(e) => setToDay(e.target.value)} />
-                </label>
-              </div>
-              <textarea className={inputClass} required rows={3} placeholder="Lý do" value={reason} onChange={(e) => setReason(e.target.value)} />
-              {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Hủy</Button>
-              <Button type="submit" disabled={saving || !studentId}>{saving ? "Đang lưu…" : "Gửi yêu cầu"}</Button>
-            </div>
-          </form>
-        </div>
-      ) : null}
+      {open ? <MaHoldRequestModal onClose={() => setOpen(false)} onCreated={onCreated} /> : null}
     </>
   );
 }
@@ -101,40 +117,43 @@ export function MaRoomBookingCreate({ onCreated }: { onCreated: () => void }) {
   const [end, setEnd] = useState("20:00");
   const [fee, setFee] = useState("");
   const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const confirm = useConfirmAction();
 
   useEffect(() => {
     if (!open) return;
     void fetchMaRooms({ branchId }).then(setRooms).catch(() => setRooms([]));
   }, [open, branchId]);
 
-  const submit = async (e: React.FormEvent) => {
+  const save = async () => {
+    await apiCreateRoomBooking({
+      roomId,
+      renter,
+      phone,
+      day,
+      start,
+      end,
+      fee: Number(fee) || 0,
+      note,
+    });
+    setOpen(false);
+    setRenter("");
+    setPhone("");
+    setFee("");
+    setNote("");
+    onCreated();
+  };
+
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      await apiCreateRoomBooking({
-        roomId,
-        renter,
-        phone,
-        day,
-        start,
-        end,
-        fee: Number(fee) || 0,
-        note,
-      });
-      setOpen(false);
-      setRenter("");
-      setPhone("");
-      setFee("");
-      setNote("");
-      onCreated();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không đặt được phòng.");
-    } finally {
-      setSaving(false);
-    }
+    const roomName = rooms.find((r) => r.id === roomId)?.name ?? "";
+    confirm.ask(
+      {
+        title: "Xác nhận đặt phòng?",
+        message: `${roomName} · ${renter} · ${day} ${start}–${end}${Number(fee) ? ` · phí ${Number(fee).toLocaleString("vi-VN")}đ` : ""}.`,
+        confirmLabel: "Đặt phòng",
+      },
+      save,
+    );
   };
 
   return (
@@ -173,40 +192,53 @@ export function MaRoomBookingCreate({ onCreated }: { onCreated: () => void }) {
               </div>
               <input type="number" min={0} className={inputClass} placeholder="Phí thuê (đ)" value={fee} onChange={(e) => setFee(e.target.value)} />
               <input className={inputClass} placeholder="Ghi chú" value={note} onChange={(e) => setNote(e.target.value)} />
-              {error ? <p className="text-sm text-rose-700">{error}</p> : null}
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Hủy</Button>
-              <Button type="submit" disabled={saving || !roomId}>{saving ? "Đang lưu…" : "Đặt phòng"}</Button>
+              <Button type="submit" disabled={!roomId}>Đặt phòng</Button>
             </div>
           </form>
+          {confirm.dialog}
         </div>
       ) : null}
     </>
   );
 }
 
-/** Hoàn tất / hủy một lịch đặt đang `booked` (chỉ MA). */
+/** Hoàn tất / hủy một lịch đặt đang `booked` (chỉ MA). Mọi đổi trạng thái đều hỏi xác nhận. */
 export function MaRoomBookingStatusActions({ id, onChanged }: { id: string; onChanged: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const confirm = useConfirmAction();
   const change = async (status: "done" | "cancelled") => {
-    setBusy(true);
-    setError("");
-    try {
-      await apiUpdateRoomBookingStatus(id, status);
-      onChanged();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không cập nhật được.");
-    } finally {
-      setBusy(false);
-    }
+    await apiUpdateRoomBookingStatus(id, status);
+    onChanged();
   };
   return (
     <Card className="flex flex-wrap items-center gap-2 p-3">
-      <button type="button" disabled={busy} className={ctaOutline} onClick={() => void change("done")}>Đã xong</button>
-      <button type="button" disabled={busy} className={ctaOutline} onClick={() => void change("cancelled")}>Hủy lịch</button>
-      {error ? <span className="text-sm text-rose-700">{error}</span> : null}
+      <button
+        type="button"
+        className={ctaOutline}
+        onClick={() =>
+          confirm.ask(
+            { title: "Đánh dấu lịch đặt đã xong?", message: "Lịch chuyển sang Hoàn tất.", confirmLabel: "Đã xong" },
+            () => change("done"),
+          )
+        }
+      >
+        Đã xong
+      </button>
+      <button
+        type="button"
+        className={ctaOutline}
+        onClick={() =>
+          confirm.ask(
+            { title: "Hủy lịch đặt phòng?", message: "Lịch sẽ chuyển sang Đã hủy và không còn giữ phòng.", confirmLabel: "Hủy lịch", tone: "danger" },
+            () => change("cancelled"),
+          )
+        }
+      >
+        Hủy lịch
+      </button>
+      {confirm.dialog}
     </Card>
   );
 }

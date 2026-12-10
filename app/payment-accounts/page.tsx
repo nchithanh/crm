@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, Card, inputClass } from "@/components/ui";
 import { MaPaymentAccountsView } from "@/components/ma-payment-accounts-view";
+import { useConfirmAction } from "@/components/confirm-action";
 import { canManagePaymentAccounts, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
 import { fill } from "@/lib/copy";
@@ -50,6 +51,79 @@ function DemoPaymentAccountsPage() {
   const [accountForm, setAccountForm] = useState(emptyAccount);
   const [ruleForm, setRuleForm] = useState(emptyRule);
   const [error, setError] = useState("");
+  const guard = useConfirmAction();
+
+  function askSaveAccount() {
+    const name = accountForm.name.trim();
+    const accountNumber = accountForm.accountNumber.replace(/\s/g, "");
+    const accountHolder = accountForm.accountHolder.trim();
+    if (!name || !accountForm.bank || !accountNumber || !accountHolder) {
+      setError(t.payAccounts.needFields);
+      return;
+    }
+    guard.ask(
+      {
+        title: accountForm.id ? "Lưu thay đổi tài khoản?" : "Thêm tài khoản nhận tiền?",
+        message: `${name} · ${accountForm.bank} · ${accountNumber}`,
+        confirmLabel: t.common.save,
+      },
+      saveAccount,
+    );
+  }
+
+  function askSetDefault(row: { id: string; name: string }) {
+    guard.ask(
+      { title: "Đặt làm tài khoản mặc định?", message: row.name, confirmLabel: t.payAccounts.setDefault },
+      () => setDefault(row.id),
+    );
+  }
+
+  function askRemoveAccount(row: { id: string; name: string }) {
+    guard.ask(
+      {
+        title: "Xóa tài khoản nhận tiền?",
+        message: `«${row.name}» và các quy tắc định tuyến liên quan sẽ bị xóa.`,
+        confirmLabel: t.payAccounts.remove,
+        tone: "danger",
+      },
+      () => removeAccount(row.id),
+    );
+  }
+
+  function askRemoveRoute(row: { id: string; minAmount: number; maxAmount: number | null }) {
+    guard.ask(
+      {
+        title: "Xóa quy tắc định tuyến?",
+        message: `Khoảng ${formatVnd(row.minAmount)}${row.maxAmount == null ? " trở lên" : ` – ${formatVnd(row.maxAmount)}`}`,
+        confirmLabel: t.payAccounts.remove,
+        tone: "danger",
+      },
+      () => db.paymentRoutes.delete(row.id),
+    );
+  }
+
+  function askSaveRule() {
+    const minAmount = Number(ruleForm.minAmount);
+    const maxRaw = ruleForm.maxAmount.trim();
+    const maxAmount = maxRaw === "" ? null : Number(maxRaw);
+    if (!ruleForm.accountId) {
+      setError(t.payAccounts.needAccount);
+      return;
+    }
+    if (!Number.isFinite(minAmount) || minAmount < 0 || (maxAmount != null && (!Number.isFinite(maxAmount) || maxAmount < minAmount))) {
+      setError(t.payAccounts.badRange);
+      return;
+    }
+    const accountName = accounts.find((row) => row.id === ruleForm.accountId)?.name ?? "";
+    guard.ask(
+      {
+        title: ruleForm.id ? "Lưu thay đổi quy tắc?" : "Thêm quy tắc định tuyến?",
+        message: `${accountName ? `${accountName} · ` : ""}Từ ${formatVnd(minAmount)}${maxAmount == null ? " trở lên" : ` đến ${formatVnd(maxAmount)}`}`,
+        confirmLabel: t.common.save,
+      },
+      saveRule,
+    );
+  }
 
   async function saveAccount() {
     const name = accountForm.name.trim();
@@ -120,6 +194,7 @@ function DemoPaymentAccountsPage() {
   const sortedRoutes = [...routes].sort((a, b) => b.priority - a.priority || a.minAmount - b.minAmount);
 
   return (
+    <>
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="crm-page-title">{t.payAccounts.title}</h1>
@@ -147,7 +222,7 @@ function DemoPaymentAccountsPage() {
                   {canEdit ? (
                     <>
                       {!account.isDefault ? (
-                        <Button type="button" variant="outline" className="h-9 min-h-9 px-3 text-xs" onClick={() => void setDefault(account.id)}>{t.payAccounts.setDefault}</Button>
+                        <Button type="button" variant="outline" className="h-9 min-h-9 px-3 text-xs" onClick={() => askSetDefault(account)}>{t.payAccounts.setDefault}</Button>
                       ) : null}
                       <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => setAccountForm({
                         id: account.id,
@@ -157,7 +232,7 @@ function DemoPaymentAccountsPage() {
                         accountHolder: account.accountHolder,
                         active: account.active,
                       })}>{t.payAccounts.edit}</Button>
-                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => void removeAccount(account.id)}>{t.payAccounts.remove}</Button>
+                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => askRemoveAccount(account)}>{t.payAccounts.remove}</Button>
                     </>
                   ) : null}
                 </div>
@@ -169,7 +244,7 @@ function DemoPaymentAccountsPage() {
         {canEdit ? (
           <Card className="p-4">
             <h2 className="crm-section-title">{accountForm.id ? t.payAccounts.accounts : t.payAccounts.addAccount}</h2>
-            <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveAccount(); }}>
+            <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); askSaveAccount(); }}>
               <label className="text-sm">{t.payAccounts.name}
                 <input className={`${inputClass} mt-1`} value={accountForm.name} onChange={(e) => setAccountForm((form) => ({ ...form, name: e.target.value }))} />
               </label>
@@ -223,7 +298,7 @@ function DemoPaymentAccountsPage() {
                         maxAmount: route.maxAmount == null ? "" : String(route.maxAmount),
                         priority: String(route.priority),
                       })}>{t.payAccounts.edit}</Button>
-                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => void db.paymentRoutes.delete(route.id)}>{t.payAccounts.remove}</Button>
+                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => askRemoveRoute(route)}>{t.payAccounts.remove}</Button>
                     </div>
                   ) : null}
                 </li>
@@ -235,7 +310,7 @@ function DemoPaymentAccountsPage() {
         {canEdit ? (
           <Card className="p-4">
             <h2 className="crm-section-title">{t.payAccounts.addRule}</h2>
-            <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); void saveRule(); }}>
+            <form className="mt-3 grid gap-2" onSubmit={(e) => { e.preventDefault(); askSaveRule(); }}>
               <label className="text-sm">{t.payAccounts.account}
                 <select className={`${inputClass} mt-1`} value={ruleForm.accountId} onChange={(e) => setRuleForm((form) => ({ ...form, accountId: e.target.value }))}>
                   <option value="">{t.common.choose}</option>
@@ -260,5 +335,7 @@ function DemoPaymentAccountsPage() {
         ) : null}
       </section>
     </div>
+    {guard.dialog}
+    </>
   );
 }

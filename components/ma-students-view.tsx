@@ -2,10 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { MaStudentDrawer } from "@/components/ma-student-drawer";
+import { useConfirmAction } from "@/components/confirm-action";
+import { setOpenParam } from "@/lib/open-param";
 import { PageListSkeleton } from "@/components/skeletons";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { canManageCatalog, canSeeContact } from "@/lib/access";
-import { apiCreateStudent, apiUpdateStudent, fetchMaStudents, type MaStudent, type MaStudentStatus } from "@/lib/api/crm-students";
+import {
+  apiCreateStudent,
+  apiUpdateStudent,
+  fetchMaStudents,
+  type MaStudent,
+  type MaStudentComputedStatus,
+  type MaStudentStatus,
+} from "@/lib/api/crm-students";
 import { fetchMaBranches } from "@/lib/api/crm-tasks";
 import { useI18n } from "@/lib/i18n";
 import { levelLabel } from "@/lib/rules";
@@ -17,13 +27,34 @@ function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Lỗi không xác định";
 }
 
-const STATUS_OPTIONS: { value: MaStudentStatus; label: string }[] = [
+/** Lọc theo trạng thái tính toán (khớp `computed_status` của API). */
+const STATUS_OPTIONS: { value: MaStudentComputedStatus; label: string }[] = [
   { value: "active", label: "Đang học" },
-  { value: "trial", label: "Học thử" },
+  { value: "expired", label: "Hết gói" },
+  { value: "no_package", label: "Chưa có gói" },
   { value: "hold", label: "Bảo lưu" },
+  { value: "trial", label: "Học thử" },
   { value: "paused", label: "Tạm nghỉ" },
   { value: "inactive", label: "Ngừng học" },
 ];
+
+/** Trạng thái tay khi sửa hồ sơ (bảo lưu / đang học / hết gói là tính toán). */
+const FORM_STATUS_OPTIONS: { value: MaStudentStatus; label: string }[] = [
+  { value: "active", label: "Đang học" },
+  { value: "trial", label: "Học thử" },
+  { value: "paused", label: "Tạm nghỉ" },
+  { value: "inactive", label: "Ngừng học" },
+];
+
+const COMPUTED_TONE: Record<MaStudentComputedStatus, "ok" | "warn" | "danger" | "neutral" | "info"> = {
+  active: "ok",
+  hold: "info",
+  expired: "warn",
+  no_package: "warn",
+  trial: "neutral",
+  paused: "neutral",
+  inactive: "danger",
+};
 
 /** Danh sách & quản lý học viên qua API MA (`/students`). */
 export function MaStudentsView() {
@@ -41,6 +72,15 @@ export function MaStudentsView() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<MaStudent | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(() => searchParams.get("open"));
+  function openViewing(id: string) {
+    setViewingId(id);
+    setOpenParam(id);
+  }
+  function closeViewing() {
+    setViewingId(null);
+    setOpenParam(null);
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -98,8 +138,8 @@ export function MaStudentsView() {
           busy={busy}
           onCancel={() => { setCreating(false); setEditing(null); }}
           onSubmit={async (payload) => {
+            // Lỗi throw về popup xác nhận trong StudentFormCard.
             setBusy(true);
-            setError("");
             try {
               if (editing) {
                 await apiUpdateStudent(editing.id, payload);
@@ -109,8 +149,6 @@ export function MaStudentsView() {
               setCreating(false);
               setEditing(null);
               await reload();
-            } catch (e) {
-              setError(errorText(e));
             } finally {
               setBusy(false);
             }
@@ -150,7 +188,7 @@ export function MaStudentsView() {
               <th className="px-3 py-3 font-semibold text-slate-600">Level</th>
               <th className="px-3 py-3 font-semibold text-slate-600">Trạng thái</th>
               <th className="px-3 py-3 font-semibold text-slate-600">Ngày vào</th>
-              {canEdit ? <th className="px-3 py-3" /> : null}
+              <th className="px-3 py-3" />
             </tr>
           </thead>
           <tbody>
@@ -164,33 +202,60 @@ export function MaStudentsView() {
               students.map((st) => (
                 <tr key={st.id} className="border-t border-slate-100">
                   <td className="px-3 py-3 font-mono text-xs text-slate-500">{st.code}</td>
-                  <td className="px-3 py-3 font-semibold">{st.name}</td>
+                  <td className="px-3 py-3 font-semibold">
+                    <button
+                      type="button"
+                      className="text-left text-[var(--brand-600)] hover:underline"
+                      onClick={() => openViewing(st.id)}
+                    >
+                      {st.name}
+                    </button>
+                  </td>
                   {seeContact ? <td className="px-3 py-3 tabular-nums text-slate-600">{st.phone || "—"}</td> : null}
                   <td className="px-3 py-3 text-slate-600">{branchName.get(st.branchId) ?? "—"}</td>
                   <td className="px-3 py-3">{levelLabel(st.level)}</td>
                   <td className="px-3 py-3">
-                    <Badge tone={st.status === "active" ? "ok" : st.status === "inactive" ? "danger" : "neutral"}>
-                      {statusLabel.get(st.status) ?? st.status}
+                    <Badge tone={COMPUTED_TONE[st.computedStatus] ?? "neutral"}>
+                      {statusLabel.get(st.computedStatus) ?? st.computedStatus}
                     </Badge>
                   </td>
                   <td className="px-3 py-3 tabular-nums text-slate-500">{st.joinedDay}</td>
-                  {canEdit ? (
-                    <td className="px-3 py-3 text-right">
-                      <Button
-                        variant="outline"
-                        type="button"
-                        onClick={() => { setCreating(false); setEditing(st); }}
-                      >
-                        Sửa
+                  <td className="px-3 py-3 text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" type="button" onClick={() => openViewing(st.id)}>
+                        Xem
                       </Button>
-                    </td>
-                  ) : null}
+                      {canEdit ? (
+                        <Button
+                          variant="outline"
+                          type="button"
+                          onClick={() => { setCreating(false); setEditing(st); }}
+                        >
+                          Sửa
+                        </Button>
+                      ) : null}
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
           </tbody>
         </table>
       </div>
+
+      {viewingId ? (
+        <MaStudentDrawer
+          key={viewingId}
+          studentId={viewingId}
+          role={role}
+          onClose={closeViewing}
+          onEdit={(st) => {
+            closeViewing();
+            setCreating(false);
+            setEditing(st);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -229,6 +294,7 @@ function StudentFormCard({
   const [parentName, setParentName] = useState(initial?.parentName ?? "");
   const [parentPhone, setParentPhone] = useState(initial?.parentPhone ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
+  const guard = useConfirmAction();
 
   return (
     <Card className="mt-4 p-4">
@@ -238,7 +304,16 @@ function StudentFormCard({
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          void onSubmit({ name, phone, email, branchId, level, status, parentName, parentPhone, note });
+          guard.ask(
+            {
+              title: initial ? "Lưu thay đổi hồ sơ học viên?" : "Thêm học viên mới?",
+              message: initial
+                ? `${name.trim()} (${initial.code}) sẽ được cập nhật theo thông tin vừa nhập.`
+                : `${name.trim()}${phone.trim() ? ` · ${phone.trim()}` : ""} sẽ được thêm vào danh sách học viên.`,
+              confirmLabel: initial ? "Lưu thay đổi" : "Thêm học viên",
+            },
+            () => onSubmit({ name, phone, email, branchId, level, status, parentName, parentPhone, note }),
+          );
         }}
       >
         <Field label="Họ tên *"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -259,7 +334,7 @@ function StudentFormCard({
         </Field>
         <Field label="Trạng thái">
           <select className={inputClass} value={status} onChange={(e) => setStatus(e.target.value as MaStudentStatus)}>
-            {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            {FORM_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </Field>
         <Field label="Phụ huynh"><input className={inputClass} value={parentName} onChange={(e) => setParentName(e.target.value)} /></Field>
@@ -272,6 +347,7 @@ function StudentFormCard({
           <Button type="submit" disabled={busy || !name.trim()}>Lưu</Button>
         </div>
       </form>
+      {guard.dialog}
     </Card>
   );
 }

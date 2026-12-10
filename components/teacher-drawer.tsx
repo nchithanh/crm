@@ -6,6 +6,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
+import { useConfirmAction } from "@/components/confirm-action";
+import { EntityRef } from "@/components/entity-ref";
 import { DrawerSkeleton } from "@/components/skeletons";
 import { canManageCatalog, isMaStudioMode } from "@/lib/access";
 import {
@@ -94,6 +96,7 @@ export function TeacherDrawer({
   const [absenceDay, setAbsenceDay] = useState(dayFromOffset(1));
   const [absenceNote, setAbsenceNote] = useState("");
   const [absenceMsg, setAbsenceMsg] = useState("");
+  const guard = useConfirmAction();
   const [showBackup, setShowBackup] = useState(false);
 
   useEffect(() => {
@@ -136,19 +139,45 @@ export function TeacherDrawer({
   const backups = showBackup ? suggestBackupTeachers(teacher, users, teacher.id) : [];
   const overloaded = weekSessions.length > 10;
 
-  async function saveAbsence() {
+  /** Chọn ngày trước; popup xác nhận; lỗi lưu throw về popup. */
+  function askSaveAbsence() {
     setAbsenceMsg("");
-    const code = await markTeacherAbsence({ teacherId, day: absenceDay, note: absenceNote });
-    if (code) {
+    if (!absenceDay) {
       setAbsenceMsg(t.teachers.needFields);
       return;
     }
+    guard.ask(
+      {
+        title: "Đánh dấu giáo viên nghỉ?",
+        message: `${teacher?.name ?? "Giáo viên"} nghỉ ngày ${absenceDay}${absenceNote.trim() ? ` · ${absenceNote.trim()}` : ""}. Sau khi lưu, hệ thống gợi ý giáo viên dạy thay.`,
+        confirmLabel: t.teachers.markAbsence,
+      },
+      saveAbsence,
+    );
+  }
+
+  async function saveAbsence() {
+    const code = await markTeacherAbsence({ teacherId, day: absenceDay, note: absenceNote });
+    if (code) throw new Error(t.teachers.needFields);
     setAbsenceNote("");
     setAbsenceMsg(t.teachers.absenceSaved);
     setShowBackup(true);
   }
 
+  function askClearAbsence(a: { id: string; day: string }) {
+    guard.ask(
+      {
+        title: "Bỏ ghi nhận nghỉ?",
+        message: `Ngày ${a.day} sẽ không còn được đánh dấu nghỉ.`,
+        confirmLabel: t.teachers.clearAbsence,
+        tone: "danger",
+      },
+      () => clearTeacherAbsence(a.id),
+    );
+  }
+
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
         <header className="border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-start gap-3">
@@ -224,7 +253,10 @@ export function TeacherDrawer({
                 <ul className="mt-1 space-y-1">
                   {teachingClasses.length === 0 ? <li className="text-slate-500">—</li> : null}
                   {teachingClasses.map((c) => (
-                    <li key={c.id} className="rounded-xl border border-[var(--border)] px-3 py-2 font-medium text-slate-800">{c.name}</li>
+                    <li key={c.id} className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] px-3 py-2">
+                      <span className="font-medium text-slate-800">{c.name}</span>
+                      <EntityRef id={c.id} href={maMode ? `/classes?open=${c.id}` : null} />
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -297,7 +329,7 @@ export function TeacherDrawer({
                     <input className={inputClass} value={absenceNote} onChange={(e) => setAbsenceNote(e.target.value)} placeholder={t.teachers.absenceNotePh} />
                   </Field>
                   {absenceMsg ? <p className="text-sm text-slate-600">{absenceMsg}</p> : null}
-                  <Button type="button" onClick={() => void saveAbsence()}>{t.teachers.markAbsence}</Button>
+                  <Button type="button" onClick={askSaveAbsence}>{t.teachers.markAbsence}</Button>
                 </div>
               ) : null}
 
@@ -312,7 +344,7 @@ export function TeacherDrawer({
                         {a.note ? <span className="mt-0.5 block text-slate-500">{a.note}</span> : null}
                       </span>
                       {canEdit ? (
-                        <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => void clearTeacherAbsence(a.id)}>
+                        <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => askClearAbsence(a)}>
                           {t.teachers.clearAbsence}
                         </button>
                       ) : null}
@@ -365,5 +397,7 @@ export function TeacherDrawer({
           </div>
         </div>
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }

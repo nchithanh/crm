@@ -9,6 +9,7 @@ import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { canApproveHold, canSeeContact, canSeeMoney, canSeeTab } from "@/lib/access";
 import { tabKeyFor } from "@/lib/tabs";
 import { addStudentNote, decideHold, moveStudentClass, requestHold, setStudentsFlag, updateStudentProfile } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { db } from "@/lib/db";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
@@ -35,6 +36,7 @@ export function StudentDrawer({
   initialTab?: TabId;
 }) {
   const { lang, t } = useI18n();
+  const guard = useConfirmAction();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;
   const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
@@ -194,9 +196,14 @@ export function StudentDrawer({
     ? allStudents.filter((s) => s.courseId === student.courseId && s.status !== "paused").length
     : 0;
 
-  async function saveNote() {
-    await addStudentNote(studentId, note, user?.name ?? "");
-    setNote("");
+  function askSaveNote() {
+    guard.ask(
+      { title: "Lưu ghi chú?", message: `«${note.trim()}»`, confirmLabel: t.common.save },
+      async () => {
+        await addStudentNote(studentId, note, user?.name ?? "");
+        setNote("");
+      },
+    );
   }
 
   function startProfileEdit() {
@@ -211,6 +218,18 @@ export function StudentDrawer({
     setEditingProfile(true);
   }
 
+  function askSaveProfile() {
+    guard.ask(
+      {
+        title: "Lưu thông tin học viên?",
+        message: `${profileName.trim() || student?.name || ""}${profilePhone.trim() ? ` · ${profilePhone.trim()}` : ""}`,
+        confirmLabel: t.common.save,
+      },
+      saveProfile,
+    );
+  }
+
+  /** Lỗi trả về được throw để hiện trong popup xác nhận (popup giữ nguyên để sửa). */
   async function saveProfile() {
     setProfileBusy(true);
     setProfileError("");
@@ -224,32 +243,65 @@ export function StudentDrawer({
       parentPhone: profileParentPhone,
     });
     setProfileBusy(false);
-    if (code === "name") {
-      setProfileError(t.drawer.errName);
-      return;
-    }
-    if (code === "phone") {
-      setProfileError(t.drawer.errPhone);
-      return;
-    }
-    if (code === "parent") {
-      setProfileError(t.drawer.errParent);
-      return;
-    }
     if (code) {
-      setProfileError(t.drawer.errSave);
-      return;
+      const msg =
+        code === "name" ? t.drawer.errName : code === "phone" ? t.drawer.errPhone : code === "parent" ? t.drawer.errParent : t.drawer.errSave;
+      throw new Error(msg);
     }
     setEditingProfile(false);
   }
 
-  async function changeClass() {
+  function askChangeClass() {
     if (!classId) return;
-    setMoving(true);
-    const error = await moveStudentClass(studentId, classId);
-    setMoveError(error);
-    setMoving(false);
-    if (!error) setClassId("");
+    guard.ask(
+      {
+        title: "Chuyển học viên sang lớp này?",
+        message: `«${student?.name ?? ""}» → ${classes.find((c) => c.id === classId)?.name ?? ""}`,
+        confirmLabel: t.drawer.changeClass,
+      },
+      async () => {
+        setMoving(true);
+        const error = await moveStudentClass(studentId, classId);
+        setMoving(false);
+        setMoveError(error);
+        if (error) throw new Error(error);
+        setClassId("");
+      },
+    );
+  }
+
+  function askToggleFlag() {
+    setMenu(false);
+    if (!student) return;
+    guard.ask(
+      {
+        title: student.flagged ? "Bỏ cờ học viên?" : "Gắn cờ học viên?",
+        message: student.name,
+        confirmLabel: t.drawer.toggleFlag,
+      },
+      () => setStudentsFlag([student.id], !student.flagged),
+    );
+  }
+
+  function askDecideHold(holdId: string, fromDay: string, toDay: string, decision: "approved" | "rejected") {
+    if (!user) return;
+    const actor = user;
+    const approving = decision === "approved";
+    guard.ask(
+      {
+        title: approving ? "Duyệt yêu cầu bảo lưu?" : "Từ chối yêu cầu bảo lưu?",
+        message: `${fromDay} → ${toDay}${!approving && rejectReason.trim() ? ` · Lý do: ${rejectReason.trim()}` : ""}`,
+        confirmLabel: approving ? t.hold.approve : t.hold.reject,
+        tone: approving ? "primary" : "danger",
+      },
+      async () => {
+        const err = approving
+          ? await decideHold(holdId, "approved", actor.role, actor.id)
+          : await decideHold(holdId, "rejected", actor.role, actor.id, rejectReason);
+        if (err) throw new Error(err);
+        setHoldMsg(approving ? t.hold.approve : t.hold.reject);
+      },
+    );
   }
 
   const phone = student.phone;
@@ -265,22 +317,27 @@ export function StudentDrawer({
     }
   }
 
-  async function submitHold() {
-    setHoldBusy(true);
-    setHoldMsg("");
-    const code = await requestHold({
-      studentId,
-      fromDay: holdFrom,
-      toDay: holdTo,
-      reason: holdReason,
-    });
-    setHoldBusy(false);
-    if (code === "fields" || code) {
-      setHoldMsg(code === "fields" ? t.drawer.holdError : code);
+  function askSubmitHold() {
+    if (!holdFrom || !holdTo) {
+      setHoldMsg(t.drawer.holdError);
       return;
     }
-    setHoldMsg(t.drawer.holdSent);
-    setHoldReason("");
+    guard.ask(
+      {
+        title: "Gửi yêu cầu bảo lưu?",
+        message: `${holdFrom} → ${holdTo}${holdReason.trim() ? ` · ${holdReason.trim()}` : ""}`,
+        confirmLabel: t.drawer.requestHold,
+      },
+      async () => {
+        setHoldBusy(true);
+        setHoldMsg("");
+        const code = await requestHold({ studentId, fromDay: holdFrom, toDay: holdTo, reason: holdReason });
+        setHoldBusy(false);
+        if (code) throw new Error(code === "fields" ? t.drawer.holdError : code);
+        setHoldMsg(t.drawer.holdSent);
+        setHoldReason("");
+      },
+    );
   }
 
   const shell = (
@@ -341,7 +398,7 @@ export function StudentDrawer({
                     <a className="block px-3 py-2 hover:bg-[var(--brand-50)]" href={zaloHref(student.parentPhone) || "#"} target="_blank" rel="noreferrer">{t.drawer.messageParent}</a>
                   ) : null}
                   <button type="button" className="block w-full px-3 py-2 text-left hover:bg-[var(--brand-50)]" onClick={() => { setTab("hold"); setMenu(false); }}>{t.drawer.requestHold}</button>
-                  <button type="button" className="block w-full px-3 py-2 text-left hover:bg-[var(--brand-50)]" onClick={() => { void setStudentsFlag([student.id], !student.flagged); setMenu(false); }}>{t.drawer.toggleFlag}</button>
+                  <button type="button" className="block w-full px-3 py-2 text-left hover:bg-[var(--brand-50)]" onClick={askToggleFlag}>{t.drawer.toggleFlag}</button>
                   <Link className="block px-3 py-2 hover:bg-[var(--brand-50)]" href={`/students/${student.id}`}>{t.drawer.fullProfile}</Link>
                   <Link className="block px-3 py-2 hover:bg-[var(--brand-50)]" href="/mid-course-enroll">{t.drawer.enrollMore}</Link>
                 </div>
@@ -444,7 +501,7 @@ export function StudentDrawer({
                     className="mt-3 space-y-3"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void saveProfile();
+                      askSaveProfile();
                     }}
                   >
                     <Field label={t.drawer.fullName}>
@@ -528,7 +585,7 @@ export function StudentDrawer({
               </ul>
               <div className="flex gap-2">
                 <input className={inputClass} placeholder={t.drawer.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
-                <Button type="button" onClick={() => void saveNote()} disabled={!note.trim()}>{t.common.save}</Button>
+                <Button type="button" onClick={askSaveNote} disabled={!note.trim()}>{t.common.save}</Button>
               </div>
             </section>
           ) : null}
@@ -574,7 +631,7 @@ export function StudentDrawer({
                   ))}
                 </select>
                 {moveError ? <p className="mt-2 text-rose-600">{moveError}</p> : null}
-                <Button type="button" className="mt-2" variant="outline" disabled={!classId || moving} onClick={() => void changeClass()}>{t.drawer.changeClass}</Button>
+                <Button type="button" className="mt-2" variant="outline" disabled={!classId || moving} onClick={askChangeClass}>{t.drawer.changeClass}</Button>
               </div>
             </section>
           ) : null}
@@ -684,8 +741,8 @@ export function StudentDrawer({
                     <div className="mt-3 space-y-2">
                       <input className={inputClass} placeholder={t.hold.rejectReason} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
                       <div className="flex gap-2">
-                        <Button type="button" onClick={() => void decideHold(currentHold.id, "approved", user.role, user.id).then((err) => setHoldMsg(err || t.hold.approve))}>{t.hold.approve}</Button>
-                        <Button type="button" variant="outline" onClick={() => void decideHold(currentHold.id, "rejected", user.role, user.id, rejectReason).then((err) => setHoldMsg(err || t.hold.reject))}>{t.hold.reject}</Button>
+                        <Button type="button" onClick={() => askDecideHold(currentHold.id, currentHold.fromDay, currentHold.toDay, "approved")}>{t.hold.approve}</Button>
+                        <Button type="button" variant="outline" onClick={() => askDecideHold(currentHold.id, currentHold.fromDay, currentHold.toDay, "rejected")}>{t.hold.reject}</Button>
                       </div>
                     </div>
                   ) : null}
@@ -705,7 +762,7 @@ export function StudentDrawer({
                     <input className={inputClass} value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />
                   </Field>
                   {holdMsg ? <p className={`text-sm ${holdMsg === t.drawer.holdSent ? "text-green-700" : "text-rose-700"}`}>{holdMsg}</p> : null}
-                  <Button type="button" disabled={holdBusy} onClick={() => void submitHold()}>{t.drawer.requestHold}</Button>
+                  <Button type="button" disabled={holdBusy} onClick={askSubmitHold}>{t.drawer.requestHold}</Button>
                 </div>
               ) : null}
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">{t.drawer.holdHistory}</h3>
@@ -728,12 +785,18 @@ export function StudentDrawer({
       </aside>
   );
 
-  if (variant === "panel") return shell;
+  if (variant === "panel") return (
+    <>
+      {shell}
+      {guard.dialog}
+    </>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <button type="button" className={cn("crm-drawer-backdrop absolute inset-0 bg-slate-900/40", leaving && "is-leaving")} aria-label={t.drawer.close} onClick={requestClose} />
       {shell}
+      {guard.dialog}
     </div>
   );
 }

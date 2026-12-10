@@ -35,6 +35,7 @@ import { isAllowedTaskMedia, kindsFromFiles, TASK_MEDIA_ACCEPT } from "@/lib/tas
 import { db } from "@/lib/db";
 import { useMaTasksData } from "@/lib/hooks/use-ma-tasks-data";
 import { useI18n } from "@/lib/i18n";
+import { useConfirmAction } from "@/components/confirm-action";
 import { taskDueClass, taskPriorities, taskPriorityClass, taskPriorityLabel, taskStatusClass, taskStatusLabel, taskStatuses } from "@/lib/labels";
 import { cn, initials, localDayKey, zaloHref } from "@/lib/utils";
 import { useAccessStore } from "@/stores/access-store";
@@ -100,6 +101,7 @@ function AssigneeFaces({
 
 export default function TasksPage() {
   const { lang, t } = useI18n();
+  const guard = useConfirmAction();
   const me = useAuthStore((s) => s.user);
   const accessRev = useAccessStore((s) => s.revision);
   const canCreate = canCreateTasks(me?.role);
@@ -228,7 +230,8 @@ export default function TasksPage() {
     return parentMap.get(id) ?? id;
   }
 
-  async function onDrop(status: TaskStatus, taskId: string) {
+  /** Kéo thả đổi trạng thái: hỏi xác nhận; lỗi nghiệp vụ hiện trong popup. */
+  function onDrop(status: TaskStatus, taskId: string) {
     const task = tasks.find((row) => row.id === taskId);
     if (!task || task.status === status || movingId) return;
     if (!allowStatus || !canTouchTask(me?.role, task, me?.id)) return;
@@ -237,19 +240,29 @@ export default function TasksPage() {
       return;
     }
     setStatusHint("");
-    setMovingId(taskId);
-    try {
-      await moveTaskStatus(taskId, status, me?.id);
-      if (maMode) await ma.reload();
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : "";
-      setStatusHint(msg && msg !== "fail" ? msg : t.task.doneBlocked);
-    } finally {
-      setMovingId(null);
-    }
+    guard.ask(
+      {
+        title: "Đổi trạng thái việc?",
+        message: `«${task.title}»: ${taskStatusLabel(task.status, lang)} → ${taskStatusLabel(status, lang)}.`,
+        confirmLabel: "Đổi trạng thái",
+      },
+      async () => {
+        setMovingId(taskId);
+        try {
+          await moveTaskStatus(taskId, status, me?.id);
+          if (maMode) await ma.reload();
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : "";
+          throw new Error(msg && msg !== "fail" ? msg : t.task.doneBlocked);
+        } finally {
+          setMovingId(null);
+        }
+      },
+    );
   }
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -639,6 +652,8 @@ export default function TasksPage() {
         />
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }
 
@@ -730,6 +745,7 @@ function TaskDrawer({
   const [saving, setSaving] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [commentBusy, setCommentBusy] = useState(false);
+  const guard = useConfirmAction();
   const [commentUploading, setCommentUploading] = useState(false);
   const [parentBusy, setParentBusy] = useState(false);
   const [activityTab, setActivityTab] = useState<"all" | "comment" | "history">("all");
@@ -835,13 +851,26 @@ function TaskDrawer({
     });
   }
 
-  async function save() {
+  /** Validate + chặn quyền trước; popup xác nhận; lỗi lưu throw về popup. */
+  function askSave() {
     if (!canSave || saving) return;
     const markDoneAllowed = canMarkTaskDone(me?.role, { verifierId }, me?.id);
     if (status === "done" && task?.status !== "done" && !markDoneAllowed) {
       setError(t.task.doneBlocked);
       return;
     }
+    setError("");
+    guard.ask(
+      {
+        title: task ? "Lưu thay đổi việc?" : "Tạo việc mới?",
+        message: `«${title.trim() || "—"}» · ${taskStatusLabel(status, lang)} · hạn ${dueDay || "—"}.`,
+        confirmLabel: t.common.save,
+      },
+      doSave,
+    );
+  }
+
+  async function doSave() {
     setSaving(true);
     setError("");
     try {
@@ -852,8 +881,7 @@ function TaskDrawer({
           const urls = await Promise.all(notePendingFiles.map((file) => apiUploadMedia(file)));
           uploaded = [...uploaded, ...urls].slice(0, 10);
         } catch (e) {
-          setError(e instanceof Error && e.message !== "fail" ? e.message : t.task.uploadFail);
-          return;
+          throw new Error(e instanceof Error && e.message !== "fail" ? e.message : t.task.uploadFail);
         } finally {
           setUploadingImages(false);
         }
@@ -893,10 +921,7 @@ function TaskDrawer({
               noteImageUrls: uploaded,
               actorId: me?.id,
             });
-        if (code) {
-          setError(t.task.needTitle);
-          return;
-        }
+        if (code) throw new Error(t.task.needTitle);
       }
       clearNotePending();
       setNoteImageUrls(uploaded);
@@ -951,12 +976,26 @@ function TaskDrawer({
     });
   }
 
-  async function sendComment() {
+  /** Validate rỗng trước; popup xác nhận; lỗi gửi throw về popup. */
+  function askSendComment() {
     if (!task || !me?.id || commentBusy) return;
     if (!comment.trim() && commentImages.length === 0) {
       setCommentError(t.task.needComment);
       return;
     }
+    setCommentError("");
+    guard.ask(
+      {
+        title: "Gửi bình luận?",
+        message: `${comment.trim() ? `«${comment.trim().slice(0, 120)}${comment.trim().length > 120 ? "…" : ""}»` : "Chỉ có ảnh đính kèm"}${commentImages.length ? ` · ${commentImages.length} ảnh` : ""}.`,
+        confirmLabel: t.task.sendComment,
+      },
+      sendComment,
+    );
+  }
+
+  async function sendComment() {
+    if (!task || !me?.id) return;
     setCommentBusy(true);
     setCommentUploading(maMode && commentImages.length > 0);
     setCommentError("");
@@ -968,21 +1007,19 @@ function TaskDrawer({
         imageFiles: maMode ? commentImages : [],
       });
       if (!result.ok) {
-        if (result.code === "fields") setCommentError(t.task.needComment);
-        else if (result.code === "upload") {
-          setCommentError(
+        if (result.code === "fields") throw new Error(t.task.needComment);
+        if (result.code === "upload") {
+          throw new Error(
             result.message && result.message !== "fail" && result.message !== "network"
               ? result.message
               : t.task.uploadFail,
           );
-        } else {
-          setCommentError(
-            result.message && result.message !== "fail" && result.message !== "network"
-              ? result.message
-              : t.common.fail,
-          );
         }
-        return;
+        throw new Error(
+          result.message && result.message !== "fail" && result.message !== "network"
+            ? result.message
+            : t.common.fail,
+        );
       }
       setComment("");
       clearCommentImages();
@@ -1000,23 +1037,34 @@ function TaskDrawer({
     }
   }
 
-  async function addParent() {
+  /** Thêm nhóm việc: popup xác nhận; lỗi hiện trong popup. */
+  function askAddParent() {
     if (!canEditParents || parentBusy) return;
-    setParentBusy(true);
-    setParentError("");
-    try {
-      const result = await createTaskParent(newParentName);
-      if ("error" in result) {
-        setParentError(t.task.needParentName);
-        return;
-      }
-      setParentId(result.id);
-      setNewParentName("");
-      setAddingParent(false);
-      onMutated?.();
-    } finally {
-      setParentBusy(false);
+    if (!newParentName.trim()) {
+      setParentError(t.task.needParentName);
+      return;
     }
+    setParentError("");
+    guard.ask(
+      {
+        title: "Tạo nhóm việc mới?",
+        message: `«${newParentName.trim()}» sẽ được thêm vào danh sách nhóm việc.`,
+        confirmLabel: t.task.createParent,
+      },
+      async () => {
+        setParentBusy(true);
+        try {
+          const result = await createTaskParent(newParentName);
+          if ("error" in result) throw new Error(t.task.needParentName);
+          setParentId(result.id);
+          setNewParentName("");
+          setAddingParent(false);
+          onMutated?.();
+        } finally {
+          setParentBusy(false);
+        }
+      },
+    );
   }
 
   function staffName(id: string) {
@@ -1025,6 +1073,7 @@ function TaskDrawer({
   }
 
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close} panelClassName="max-w-md overflow-y-auto p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold">{task ? t.task.edit : t.task.create}</h2>
@@ -1067,7 +1116,7 @@ function TaskDrawer({
                 {parentError ? <p className="text-sm text-rose-700">{parentError}</p> : null}
                 <div className="flex gap-2">
                   <Button type="button" variant="outline" disabled={parentBusy} onClick={() => { setAddingParent(false); setParentError(""); }}>{t.common.cancel}</Button>
-                  <Button type="button" busy={parentBusy} onClick={() => void addParent()}>{parentBusy ? t.common.saving : t.task.createParent}</Button>
+                  <Button type="button" busy={parentBusy} onClick={askAddParent}>{parentBusy ? t.common.saving : t.task.createParent}</Button>
                 </div>
               </div>
             ) : (
@@ -1239,7 +1288,7 @@ function TaskDrawer({
           {canSave ? (
             <div className="flex gap-2 pt-2">
               <Button type="button" variant="outline" disabled={saving} onClick={requestClose}>{t.common.cancel}</Button>
-              <Button type="button" busy={saving} onClick={() => void save()}>
+              <Button type="button" busy={saving} onClick={askSave}>
                 {saving ? (uploadingImages ? t.common.uploading : t.common.saving) : t.common.save}
               </Button>
             </div>
@@ -1326,7 +1375,7 @@ function TaskDrawer({
                   onKeyDown={(e) => {
                     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                       e.preventDefault();
-                      void sendComment();
+                      askSendComment();
                     }
                   }}
                 />
@@ -1364,7 +1413,7 @@ function TaskDrawer({
                       />
                     </label>
                   ) : null}
-                  <Button type="button" busy={commentBusy} onClick={() => void sendComment()}>
+                  <Button type="button" busy={commentBusy} onClick={askSendComment}>
                     {commentBusy ? (commentUploading ? t.common.uploading : t.common.saving) : t.task.sendComment}
                   </Button>
                 </div>
@@ -1375,5 +1424,7 @@ function TaskDrawer({
           </section>
         ) : null}
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }

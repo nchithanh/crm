@@ -6,12 +6,14 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { MapPin, QrCode, Users } from "lucide-react";
 import { Button, Card } from "@/components/ui";
 import { setAttendance } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { branchHasGeo, branchRadiusM, verifyAtBranch } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import { localDayKey } from "@/lib/utils";
 import { useStudioBranch } from "@/stores/branch-store";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 export default function QrAttendancePage() {
   const { t } = useI18n();
@@ -27,7 +29,7 @@ export default function QrAttendancePage() {
   const preferred = daySessions[0]?.id ?? classes.find((c) => c.day === today)?.id ?? "";
   const [classId, setClassId] = useState("");
   const [studentId, setStudentId] = useState("");
-  const [msg, setMsg] = useState("");
+  const guard = useConfirmAction();
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -50,11 +52,24 @@ export default function QrAttendancePage() {
     return Array.from({ length: 49 }, (_, i) => ((n >> (i % 24)) & 1) === 1 || (n + i) % 3 === 0);
   }, [token]);
 
+  /** Điểm danh QR: hỏi xác nhận trước khi xác thực vị trí và ghi nhận. */
+  function askCheckIn(simulateAtCenter: boolean) {
+    if (!studentId || !current || !klass) return;
+    const name = roster.find((s) => s.id === studentId)?.name ?? "";
+    guard.ask(
+      {
+        title: `Điểm danh «${name}» có mặt?`,
+        message: `Lớp: ${klass.name}${simulateAtCenter ? " · Mô phỏng tại chi nhánh" : ""}`,
+        confirmLabel: t.pages.qr,
+      },
+      () => checkIn(simulateAtCenter),
+    );
+  }
+
   async function checkIn(simulateAtCenter: boolean) {
     if (!studentId || !current || !klass) return;
     setBusy(true);
     setErr("");
-    setMsg("");
     const geo = await verifyAtBranch(branch, { simulateAtCenter });
     if (!geo.ok) {
       setBusy(false);
@@ -74,10 +89,11 @@ export default function QrAttendancePage() {
     }
     const name = roster.find((s) => s.id === studentId)?.name ?? "";
     const okNote = fill(t.pages.qrGeoOk, { meters: geo.meters, radius: geo.radiusM });
-    setMsg(`${fill(t.pages.scanned, { name })}${geo.simulated ? ` · ${t.pages.qrSimulate}` : ` · ${okNote}`}`);
+    notifySuccess(`${fill(t.pages.scanned, { name })}${geo.simulated ? ` · ${t.pages.qrSimulate}` : ` · ${okNote}`}`);
   }
 
   return (
+    <>
     <div className="pb-8">
       <h1 className="crm-page-title">{t.pages.qr}</h1>
       <p className="mt-1 text-sm text-slate-500">{t.pages.qrLead}</p>
@@ -114,7 +130,6 @@ export default function QrAttendancePage() {
             onChange={(e) => {
               setClassId(e.target.value);
               setStudentId("");
-              setMsg("");
               setErr("");
             }}
           >
@@ -147,7 +162,6 @@ export default function QrAttendancePage() {
             value={studentId}
             onChange={(e) => {
               setStudentId(e.target.value);
-              setMsg("");
               setErr("");
             }}
           >
@@ -166,7 +180,7 @@ export default function QrAttendancePage() {
             <Button
               type="button"
               disabled={!studentId || !current || busy}
-              onClick={() => void checkIn(false)}
+              onClick={() => askCheckIn(false)}
             >
               {busy ? t.pages.qrBusy : t.pages.qrCheckIn}
             </Button>
@@ -174,15 +188,16 @@ export default function QrAttendancePage() {
               type="button"
               variant="outline"
               disabled={!studentId || !current || busy}
-              onClick={() => void checkIn(true)}
+              onClick={() => askCheckIn(true)}
             >
               {t.pages.qrSimulate}
             </Button>
           </div>
           {err ? <p className="mt-2 text-sm text-rose-700" role="alert">{err}</p> : null}
-          {msg ? <p className="mt-2 text-sm text-emerald-700">{msg}</p> : null}
         </div>
       </section>
     </div>
+    {guard.dialog}
+    </>
   );
 }

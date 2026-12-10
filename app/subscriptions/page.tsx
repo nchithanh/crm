@@ -9,6 +9,7 @@ import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { MaSubscriptionsView } from "@/components/ma-subscriptions-view";
 import { isMaStudioMode } from "@/lib/access";
 import { addPackage, enrollStudent, payReceivable } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { pickPaymentAccount, transferMemo } from "@/lib/payment-accounts";
@@ -16,6 +17,7 @@ import { quotePromotion, splitCodes } from "@/lib/promotions";
 import { isSubscriptionValid, needsRenew } from "@/lib/subscription";
 import { cn, formatVnd, localDayKey } from "@/lib/utils";
 import type { PayMethod } from "@/types";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 /** Đăng nhập MA → API (`/skus`, `/subscriptions`); demo → Dexie. */
 export default function SubscriptionsPage() {
@@ -25,6 +27,7 @@ export default function SubscriptionsPage() {
 
 function DemoSubscriptionsPage() {
   const { t } = useI18n();
+  const guard = useConfirmAction();
   const plans = useLiveQuery(() => db.subscriptionPlans.toArray(), []) ?? [];
   const subscriptions = useLiveQuery(() => db.subscriptions.toArray(), []) ?? [];
   const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
@@ -40,7 +43,6 @@ function DemoSubscriptionsPage() {
   const [promoCodes, setPromoCodes] = useState("");
   const [payMethod, setPayMethod] = useState<"cash" | "transfer" | "debt">("cash");
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const today = localDayKey();
   const buyer = students.find((row) => row.id === studentId);
@@ -69,6 +71,7 @@ function DemoSubscriptionsPage() {
   );
 
   return (
+    <>
     <div>
       <h1 className="crm-page-title">{t.nav.packages}</h1>
       <p className="mt-1 text-sm text-slate-500">{t.pages.addSessionsLead}</p>
@@ -100,14 +103,21 @@ function DemoSubscriptionsPage() {
               event.preventDefault();
               if (!studentId || !planId || !courseId || !sku) return;
               if (promotionId && promoQuote && !promoQuote.quote) {
-                setDone("");
                 setError(promoQuote.error);
                 return;
               }
-              setBusy(true);
-              setError("");
-              setDone("");
-              void (async () => {
+              guard.ask(
+                {
+                  title: "Bán gói cho học viên?",
+                  message: `${students.find((x) => x.id === studentId)?.name ?? ""} · ${sku?.name ?? ""} · ${formatVnd(payable)} · ${
+                    payMethod === "debt" ? t.pages.boughtDebt : payMethod === "cash" ? t.common.cash : t.common.transfer
+                  }`,
+                  confirmLabel: payMethod === "debt" || payable <= 0 ? t.pages.enroll : `${t.money.payCta} · ${formatVnd(payable)}`,
+                },
+                async () => {
+                setBusy(true);
+                setError("");
+                try {
                 const created = await enrollStudent({
                   studentId,
                   planId,
@@ -116,9 +126,7 @@ function DemoSubscriptionsPage() {
                   codes: splitCodes(promoCodes),
                 });
                 if (created.error || !created.installmentId) {
-                  setBusy(false);
-                  setError(created.error);
-                  return;
+                  throw new Error(created.error || "Không thực hiện được. Thử lại sau.");
                 }
                 if (payMethod !== "debt" && created.payable > 0) {
                   const paid = await payReceivable({
@@ -126,15 +134,12 @@ function DemoSubscriptionsPage() {
                     amount: created.payable,
                     method: (payMethod === "cash" ? "cash" : "transfer") as PayMethod,
                   });
-                  setBusy(false);
                   if (typeof paid === "string") {
-                    setError(paid);
-                    return;
+                    throw new Error(paid);
                   }
-                  setDone(`${t.money.collected} ${formatVnd(paid.amount)}`);
+                  notifySuccess(`${t.money.collected} ${formatVnd(paid.amount)}`);
                 } else {
-                  setBusy(false);
-                  setDone(payMethod === "debt" ? t.pages.boughtDebt : t.pages.bought);
+                  notifySuccess(payMethod === "debt" ? t.pages.boughtDebt : t.pages.bought);
                 }
                 setStudentId("");
                 setPlanId("");
@@ -142,7 +147,11 @@ function DemoSubscriptionsPage() {
                 setPromotionId("");
                 setPromoCodes("");
                 setPayMethod("cash");
-              })();
+                } finally {
+                  setBusy(false);
+                }
+                },
+              );
             }}
           >
             <div className="grid gap-3 md:grid-cols-4 md:items-end">
@@ -225,7 +234,6 @@ function DemoSubscriptionsPage() {
               </div>
             ) : null}
             {error ? <p className="text-sm text-rose-700">{error}</p> : null}
-            {done ? <p className="text-sm text-green-800">{done}</p> : null}
           </form>
         </Card>
       </section>
@@ -279,17 +287,21 @@ function DemoSubscriptionsPage() {
         </div>
       </section>
     </div>
+    {guard.dialog}
+    </>
   );
 }
 
 function CreatePlanForm() {
   const { t } = useI18n();
+  const guard = useConfirmAction();
   const [name, setName] = useState("");
   const [sessions, setSessions] = useState("8");
   const [months, setMonths] = useState("1");
   const [price, setPrice] = useState("");
   const [note, setNote] = useState("");
   return (
+    <>
     <form
       className="mt-3 grid gap-3 md:grid-cols-4"
       onSubmit={(e) => {
@@ -298,13 +310,20 @@ function CreatePlanForm() {
         const m = Number(months) || 0;
         const p = Number(price) || 0;
         if (!name.trim() || n <= 0 || m <= 0 || p <= 0) return;
-        void addPackage({ name, sessions: n, months: m, price: p, note }).then(() => {
-          setName("");
-          setSessions("8");
-          setMonths("1");
-          setPrice("");
-          setNote("");
-        });
+        guard.ask(
+          {
+            title: "Tạo gói học mới?",
+            message: `«${name.trim()}» · ${n} buổi · ${m} tháng · ${formatVnd(p)}`,
+            confirmLabel: t.pages.savePackage,
+          },
+          () => addPackage({ name, sessions: n, months: m, price: p, note }).then(() => {
+            setName("");
+            setSessions("8");
+            setMonths("1");
+            setPrice("");
+            setNote("");
+          }),
+        );
       }}
     >
       <Field label={t.pages.packageName}><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -316,5 +335,7 @@ function CreatePlanForm() {
         <Button type="submit">{t.pages.savePackage}</Button>
       </div>
     </form>
+    {guard.dialog}
+    </>
   );
 }

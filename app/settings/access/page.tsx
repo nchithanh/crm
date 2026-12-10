@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Info, Lock, Search } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Button, Field, inputClass } from "@/components/ui";
+import { fill } from "@/lib/copy";
 import { canEditAccessMatrix, homePathForRole, isMaStudioMode } from "@/lib/access";
 import {
   COURSE_ACCESS_KEYS,
@@ -51,10 +54,12 @@ export default function AccessSettingsPage() {
   const [q, setQ] = useState("");
   const [mobileRole, setMobileRole] = useState<string>("owner");
   const [toast, setToast] = useState("");
+  const [deleteRoleId, setDeleteRoleId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newBase, setNewBase] = useState<MatrixRole>("marketing");
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const guard = useConfirmAction();
 
   const editableRoles = matrixRoleIds();
   const columnRoles: Role[] = ["boss", ...editableRoles];
@@ -192,6 +197,23 @@ export default function AccessSettingsPage() {
     return byRole[role]?.tasks?.visibility === "all" ? "all" : "mine";
   }
 
+  /** Đổi quyền ô ma trận: hỏi xác nhận trước khi lưu. */
+  function askToggle(
+    role: string,
+    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
+  ) {
+    if (!canEdit) return;
+    const next = !isOn(role, row);
+    guard.ask(
+      {
+        title: "Đổi quyền truy cập?",
+        message: `${labelOf(role)} · ${row.label} → ${next ? "Bật" : "Tắt"}`,
+        confirmLabel: t.common.save,
+      },
+      () => toggle(role, row),
+    );
+  }
+
   async function toggle(
     role: string,
     row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
@@ -203,6 +225,18 @@ export default function AccessSettingsPage() {
     else if (row.kind === "courseAction") await setCourseAction(role, row.key, next);
     else await setTaskAction(role, row.key, next);
     setToast(t.access.saved);
+  }
+
+  function askSetVis(role: string, visibility: TaskVisibility) {
+    if (!canEdit) return;
+    guard.ask(
+      {
+        title: "Đổi phạm vi xem việc?",
+        message: `${labelOf(role)} → ${visibility === "all" ? t.access.taskVisAll : t.access.taskVisMine}`,
+        confirmLabel: t.common.save,
+      },
+      () => setVis(role, visibility),
+    );
   }
 
   async function setVis(role: string, visibility: TaskVisibility) {
@@ -217,6 +251,19 @@ export default function AccessSettingsPage() {
     return editableRoles.every((role) => !isOn(role, row));
   }
 
+  function askCreateRole() {
+    if (!canEdit || !maMode || !newName.trim()) return;
+    guard.ask(
+      {
+        title: "Tạo role mới?",
+        message: `«${newName.trim()}» · clone từ ${roleLabel(newBase, lang)}`,
+        confirmLabel: t.common.save,
+      },
+      onCreateRole,
+    );
+  }
+
+  /** Lỗi tạo role được throw để hiện trong popup xác nhận. */
   async function onCreateRole() {
     if (!canEdit || !maMode || !newName.trim()) return;
     setBusy(true);
@@ -225,16 +272,17 @@ export default function AccessSettingsPage() {
       setNewName("");
       setCreating(false);
       setToast(t.access.saved);
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : t.common.fail);
     } finally {
       setBusy(false);
     }
   }
 
-  async function onDeleteRole(id: string) {
+  function onDeleteRole(id: string) {
     if (!canEdit || !maMode) return;
-    if (!window.confirm(`Xóa role «${labelOf(id)}»?`)) return;
+    setDeleteRoleId(id);
+  }
+
+  async function doDeleteRole(id: string) {
     setBusy(true);
     try {
       await deleteCustomRole(id);
@@ -265,7 +313,7 @@ export default function AccessSettingsPage() {
         aria-label={`${labelOf(role)} · ${row.label}`}
         onClick={() => {
           if (locked || role === "boss") return;
-          void toggle(role, row);
+          askToggle(role, row);
         }}
         className={cn(
           "inline-flex h-9 w-9 items-center justify-center rounded-full border transition duration-150",
@@ -307,7 +355,7 @@ export default function AccessSettingsPage() {
               title={opt.full}
               onClick={() => {
                 if (disabled) return;
-                void setVis(role, opt.id);
+                askSetVis(role, opt.id);
               }}
               className={cn(
                 "whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[11px] font-semibold transition sm:min-w-[6.5rem]",
@@ -345,7 +393,15 @@ export default function AccessSettingsPage() {
             type="button"
             variant="outline"
             onClick={() => {
-              void resetDefaults().then(() => setToast(t.access.resetDone));
+              guard.ask(
+                {
+                  title: "Khôi phục quyền mặc định?",
+                  message: "Mọi thay đổi ma trận quyền của studio sẽ bị ghi đè về mặc định.",
+                  confirmLabel: t.access.reset,
+                  tone: "danger",
+                },
+                () => resetDefaults().then(() => setToast(t.access.resetDone)),
+              );
             }}
           >
             {t.access.reset}
@@ -383,7 +439,7 @@ export default function AccessSettingsPage() {
               ))}
             </select>
           </Field>
-          <Button type="button" onClick={() => void onCreateRole()} disabled={busy || !newName.trim()}>
+          <Button type="button" onClick={askCreateRole} disabled={busy || !newName.trim()}>
             Tạo
           </Button>
           <p className="sm:col-span-3 text-xs text-slate-500">
@@ -398,7 +454,7 @@ export default function AccessSettingsPage() {
             <span key={c.id} className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-sm">
               <span className="font-semibold">{c.name}</span>
               <span className="text-xs text-slate-500">← {roleLabel(c.base, lang)}</span>
-              <button type="button" className="text-xs font-semibold text-rose-600 hover:underline" disabled={busy} onClick={() => void onDeleteRole(c.id)}>
+              <button type="button" className="text-xs font-semibold text-rose-600 hover:underline" disabled={busy} onClick={() => onDeleteRole(c.id)}>
                 Xóa
               </button>
             </span>
@@ -533,6 +589,21 @@ export default function AccessSettingsPage() {
         </div>
       </div>
 
+      {deleteRoleId ? (
+        <ConfirmDialog
+          title={t.confirmDialog.roleDeleteTitle}
+          tone="danger"
+          confirmLabel={t.confirmDialog.delete}
+          message={<p>{fill(t.confirmDialog.roleDeleteBody, { name: labelOf(deleteRoleId) })}</p>}
+          onConfirm={() => {
+            const id = deleteRoleId;
+            setDeleteRoleId(null);
+            void doDeleteRole(id);
+          }}
+          onCancel={() => setDeleteRoleId(null)}
+        />
+      ) : null}
+      {guard.dialog}
       {toast ? (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#111111] px-4 py-2 text-sm font-semibold text-white">
           {toast}

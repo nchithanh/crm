@@ -13,6 +13,8 @@ import { initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import { fill } from "@/lib/copy";
+import { attendLabel } from "@/lib/labels";
+import { useConfirmAction } from "@/components/confirm-action";
 import { useI18n } from "@/lib/i18n";
 import { usePageQuery } from "@/lib/page-query";
 import type { AttendStatus, Student } from "@/types";
@@ -37,7 +39,8 @@ function last4(phone: string) {
 }
 
 export default function AttendancePage() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const guard = useConfirmAction();
   const role = useAuthStore((s) => s.user?.role);
   const seeContact = canSeeContact(role);
   const ma = isMaStudioMode();
@@ -107,6 +110,37 @@ export default function AttendancePage() {
     }, 700);
   }
 
+  /** Mọi lần điểm danh đều hỏi xác nhận trước (theo yêu cầu thao tác). */
+  function askMarkOne(student: Student, status: AttendStatus) {
+    if (frozenIds.has(student.id) || !currentClassId) return;
+    guard.ask(
+      {
+        title: `Điểm danh «${student.name}»?`,
+        message: `Trạng thái: ${attendLabel(status, lang)} · ${sessionDay}`,
+        confirmLabel: attendLabel(status, lang),
+      },
+      () => markOne(student, status),
+    );
+  }
+
+  function askMarkAllPresent() {
+    guard.ask(
+      {
+        title: "Điểm danh tất cả có mặt?",
+        message: `${eligible.length} học viên đủ điều kiện · ${sessionDay}. Học viên đã có mặt sẽ được bỏ qua.`,
+        confirmLabel: t.attend.markAll,
+      },
+      markAllPresent,
+    );
+  }
+
+  function askUndoLast() {
+    guard.ask(
+      { title: "Hoàn tác điểm danh gần nhất?", message: "Khôi phục trạng thái điểm danh và số buổi còn lại trước thao tác cuối.", confirmLabel: t.attend.undo },
+      undoLast,
+    );
+  }
+
   async function markOne(student: Student, status: AttendStatus) {
     if (frozenIds.has(student.id) || !currentClassId) return;
     const step: UndoStep = {
@@ -118,8 +152,9 @@ export default function AttendancePage() {
     };
     const code = await mark(student.id, status);
     if (code) {
-      setSubMsg(code === "subscription" ? t.pages.subInvalid : code);
-      return;
+      const msg = code === "subscription" ? t.pages.subInvalid : code;
+      setSubMsg(msg);
+      throw new Error(msg);
     }
     setSubMsg("");
     setUndo((stack) => [...stack, [step]]);
@@ -173,6 +208,7 @@ export default function AttendancePage() {
   }
 
   return (
+    <>
     <div className="pb-36 lg:pb-28">
       <h1 className="crm-page-title">{t.attend.title}</h1>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -265,8 +301,8 @@ export default function AttendancePage() {
       {hiddenHolds > 0 ? <p className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">{fill(t.attend.hidden, { n: hiddenHolds })}</p> : null}
       {!session ? <p className="mt-3 text-sm text-slate-500">{t.attend.noSessionNote}</p> : null}
       <div className="mt-3 flex flex-wrap gap-2">
-        <Button onClick={() => void markAllPresent()} disabled={eligible.length === 0}>{t.attend.markAll}</Button>
-        <Button variant="outline" onClick={() => void undoLast()} disabled={undo.length === 0}>{t.attend.undo}</Button>
+        <Button onClick={askMarkAllPresent} disabled={eligible.length === 0}>{t.attend.markAll}</Button>
+        <Button variant="outline" onClick={askUndoLast} disabled={undo.length === 0}>{t.attend.undo}</Button>
       </div>
       <ul className="mt-4 space-y-2">
         {visible.map((s) => {
@@ -297,7 +333,7 @@ export default function AttendancePage() {
                     key={status}
                     type="button"
                     disabled={hold || cancelled}
-                    onClick={() => void markOne(s, status)}
+                    onClick={() => askMarkOne(s, status)}
                     className={`h-11 rounded-xl border text-sm font-semibold transition hover:scale-[1.02] disabled:cursor-not-allowed disabled:hover:scale-100 ${row?.status === status ? buttonTone[status] : buttonIdle[status]}`}
                   >
                     {status === "present" ? t.status.present : status === "absent" ? t.status.absent : t.status.excused}
@@ -329,6 +365,8 @@ export default function AttendancePage() {
         />
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { EntityRef } from "@/components/entity-ref";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CourseGenerateClassesDrawer } from "@/components/course-generate-classes-drawer";
@@ -334,7 +335,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
                         <tr key={c.id} className="border-t border-slate-100 hover:bg-[var(--brand-50)]">
                           <td className="px-3 py-2.5">
                             {isMa ? (
-                              <span className="font-semibold text-slate-800">{c.index}</span>
+                              <Link href={`/classes?open=${c.id}`} className="font-semibold text-[var(--brand-600)] hover:underline">{c.index}</Link>
                             ) : (
                               <Link href={`/classes/${c.id}`} className="font-semibold text-[var(--brand-600)] hover:underline">{c.index}</Link>
                             )}
@@ -344,7 +345,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
                           <td className="px-3 py-2.5">
                             {teacher ? (
                               isMa ? (
-                                teacher.name
+                                <EntityRef id={teacher.id} name={teacher.name} href={`/teachers?open=${teacher.id}`} />
                               ) : (
                                 <Link href={`/teachers/${teacher.id}`} className="text-[var(--brand-600)] hover:underline">{teacher.name}</Link>
                               )

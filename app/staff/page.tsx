@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Share2 } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Badge, Button, Card, Field, Spinner, inputClass } from "@/components/ui";
 import { isMaStudioMode } from "@/lib/access";
 import {
@@ -22,6 +23,7 @@ import { roleLabel } from "@/lib/labels";
 import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Role } from "@/types";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 type Draft = {
   name: string;
@@ -61,11 +63,11 @@ export default function StaffPage() {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [passwordId, setPasswordId] = useState<string | null>(null);
+  const guard = useConfirmAction();
   const [newPassword, setNewPassword] = useState("");
   /** Plain passwords giữ tạm để Share sau create / đổi MK. */
   const [plainPass, setPlainPass] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
-  const [ok, setOk] = useState("");
   const [saving, setSaving] = useState(false);
 
   const reload = useCallback(async () => {
@@ -101,109 +103,157 @@ export default function StaffPage() {
       roleLabel: labelRole(row.role),
     });
     const result = await shareStaffCredentials(text, t.staffPage.shareTitle);
-    if (result === "copied") setOk(t.staffPage.shareCopied);
+    if (result === "copied") notifySuccess(t.staffPage.shareCopied);
     else if (result === "fail") setError(t.staffPage.shareFail);
   }
 
+  /** Lỗi API được gói thành thông báo chung và hiện trong popup xác nhận. */
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();
     if (!canManage) return;
     setError("");
-    setOk("");
     const u = draft.username.trim();
     if (!u || draft.password.trim().length < 6) {
       setError(t.staffPage.needFields);
       return;
     }
-    setSaving(true);
-    try {
-      const plain = draft.password.trim();
-      const created = await apiCreateStaff({
-        username: u,
-        password: plain,
-        name: draft.name.trim() || u,
-        role: draft.role,
-        branchId: draft.branchId,
-      });
-      setPlainPass((prev) => ({ ...prev, [created.id]: plain }));
-      setOk(fill(t.staffPage.created, { user: created.username }));
-      setDraft(emptyDraft);
-      await reload();
-      await doShare(created, plain);
-    } catch {
-      setError(t.staffPage.fail);
-    } finally {
-      setSaving(false);
-    }
+    guard.ask(
+      {
+        title: "Tạo tài khoản nhân viên?",
+        message: `${u} · ${labelRole(draft.role)} · ${branchLabel(draft.branchId)}. Mật khẩu tạm sẽ hiển thị để bạn gửi cho nhân viên.`,
+        confirmLabel: t.staffPage.submit,
+      },
+      async () => {
+        setSaving(true);
+        try {
+          const plain = draft.password.trim();
+          const created = await apiCreateStaff({
+            username: u,
+            password: plain,
+            name: draft.name.trim() || u,
+            role: draft.role,
+            branchId: draft.branchId,
+          });
+          setPlainPass((prev) => ({ ...prev, [created.id]: plain }));
+          notifySuccess(fill(t.staffPage.created, { user: created.username }));
+          setDraft(emptyDraft);
+          await reload();
+          await doShare(created, plain);
+        } catch {
+          throw new Error(t.staffPage.fail);
+        } finally {
+          setSaving(false);
+        }
+      },
+    );
   }
 
   async function onSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!canManage || !editingId) return;
     setError("");
-    setOk("");
-    setSaving(true);
-    try {
-      await apiUpdateStaff({
-        id: editingId,
-        name: draft.name.trim() || draft.username,
-        role: draft.role,
-        branchId: draft.branchId,
-      });
-      setOk(t.staffPage.updated);
-      setEditingId(null);
-      setDraft(emptyDraft);
-      await reload();
-    } catch {
-      setError(t.staffPage.fail);
-    } finally {
-      setSaving(false);
-    }
+    guard.ask(
+      {
+        title: "Lưu thay đổi nhân viên?",
+        message: `${draft.name.trim() || draft.username} · ${labelRole(draft.role)} · ${branchLabel(draft.branchId)}.`,
+        confirmLabel: "Lưu thay đổi",
+      },
+      async () => {
+        setSaving(true);
+        try {
+          await apiUpdateStaff({
+            id: editingId,
+            name: draft.name.trim() || draft.username,
+            role: draft.role,
+            branchId: draft.branchId,
+          });
+          notifySuccess(t.staffPage.updated);
+          setEditingId(null);
+          setDraft(emptyDraft);
+          await reload();
+        } catch {
+          throw new Error(t.staffPage.fail);
+        } finally {
+          setSaving(false);
+        }
+      },
+    );
   }
 
   async function onSavePassword(e: React.FormEvent) {
     e.preventDefault();
     if (!canManage || !passwordId) return;
     setError("");
-    setOk("");
     if (newPassword.trim().length < 6) {
       setError(t.staffPage.needPassword);
       return;
     }
-    setSaving(true);
-    try {
-      const plain = newPassword.trim();
-      const row = await apiUpdateStaffPassword(passwordId, plain);
-      setPlainPass((prev) => ({ ...prev, [row.id]: plain }));
-      setOk(t.staffPage.passwordSet);
-      setPasswordId(null);
-      setNewPassword("");
-      await reload();
-      await doShare(row, plain);
-    } catch {
-      setError(t.staffPage.fail);
-    } finally {
-      setSaving(false);
-    }
+    const username = staff.find((st) => st.id === passwordId)?.username ?? "";
+    guard.ask(
+      {
+        title: "Đặt lại mật khẩu?",
+        message: `Mật khẩu của ${username || "nhân viên"} sẽ đổi ngay. Mật khẩu cũ không dùng được nữa.`,
+        confirmLabel: t.staffPage.save,
+      },
+      async () => {
+        setSaving(true);
+        try {
+          const plain = newPassword.trim();
+          const row = await apiUpdateStaffPassword(passwordId, plain);
+          setPlainPass((prev) => ({ ...prev, [row.id]: plain }));
+          notifySuccess(t.staffPage.passwordSet);
+          setPasswordId(null);
+          setNewPassword("");
+          await reload();
+          await doShare(row, plain);
+        } catch {
+          throw new Error(t.staffPage.fail);
+        } finally {
+          setSaving(false);
+        }
+      },
+    );
   }
 
-  async function onToggleLock(row: MaStaff) {
+  /** Khóa tài khoản (đổi từ active) và mở khóa đều hỏi xác nhận. */
+  function onToggleLock(row: MaStaff) {
     if (!canManage || row.role === "boss" || row.id === me?.id) return;
     setError("");
-    setOk("");
-    if (row.status === "active" && !window.confirm(t.staffPage.confirmLock)) return;
+    if (row.status === "active") {
+      guard.ask(
+        {
+          title: t.confirmDialog.lockTitle,
+          message: <p>{t.staffPage.confirmLock}</p>,
+          confirmLabel: t.staffPage.lock,
+          tone: "danger",
+        },
+        () => applyLockToggle(row),
+      );
+      return;
+    }
+    guard.ask(
+      {
+        title: "Mở khóa tài khoản?",
+        message: `${row.username} sẽ đăng nhập lại được.`,
+        confirmLabel: "Mở khóa",
+      },
+      () => applyLockToggle(row),
+    );
+  }
+
+  async function applyLockToggle(row: MaStaff) {
     setSaving(true);
     try {
       if (row.status === "active") {
         await apiDeactivateStaff(row.id);
-        setOk(t.staffPage.deactivated);
+        notifySuccess(t.staffPage.deactivated);
       } else {
         await apiUpdateStaff({ id: row.id, status: "active" });
-        setOk(t.staffPage.reactivated);
+        notifySuccess(t.staffPage.reactivated);
       }
       await reload();
     } catch {
-      setError(t.staffPage.fail);
+      throw new Error(t.staffPage.fail);
     } finally {
       setSaving(false);
     }
@@ -220,7 +270,6 @@ export default function StaffPage() {
       branchId: row.branchId,
     });
     setError("");
-    setOk("");
   }
 
   function startPassword(row: MaStaff) {
@@ -228,7 +277,6 @@ export default function StaffPage() {
     setPasswordId(row.id);
     setNewPassword("");
     setError("");
-    setOk("");
   }
 
   if (!maMode || !canManage) {
@@ -318,7 +366,6 @@ export default function StaffPage() {
               </select>
             </Field>
             {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-            {ok ? <p className="text-sm text-green-700">{ok}</p> : null}
             <Button type="submit" busy={saving}>
               {saving ? t.common.saving : t.staffPage.submit}
             </Button>
@@ -369,7 +416,6 @@ export default function StaffPage() {
               </select>
             </Field>
             {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-            {ok ? <p className="text-sm text-green-700">{ok}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" busy={saving}>
                 {saving ? t.common.saving : t.staffPage.save}
@@ -415,7 +461,6 @@ export default function StaffPage() {
               </div>
             </Field>
             {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-            {ok ? <p className="text-sm text-green-700">{ok}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button type="submit" busy={saving}>
                 {saving ? t.common.saving : t.staffPage.save}
@@ -520,7 +565,7 @@ export default function StaffPage() {
                         variant="ghost"
                         className="h-9 min-h-9 px-3 text-xs"
                         busy={saving}
-                        onClick={() => void onToggleLock(u)}
+                        onClick={() => onToggleLock(u)}
                       >
                         {u.status === "active" ? t.staffPage.lock : t.staffPage.unlock}
                       </Button>
@@ -532,6 +577,7 @@ export default function StaffPage() {
           </ul>
         )}
       </section>
+      {guard.dialog}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { canManageSku, canSellSubscription } from "@/lib/access";
 import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
@@ -15,6 +17,7 @@ import {
 } from "@/lib/api/crm-subscriptions";
 import { useAuthStore } from "@/stores/auth-store";
 import { formatVnd, localDayKey } from "@/lib/utils";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Lỗi không xác định";
@@ -33,8 +36,11 @@ export function MaSubscriptionsView() {
   const [subs, setSubs] = useState<MaSubscription[]>([]);
   const [students, setStudents] = useState<MaStudent[]>([]);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirmAction();
+  const [cancelTarget, setCancelTarget] = useState<MaSubscription | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [cancelError, setCancelError] = useState("");
 
   const reload = useCallback(async () => {
     try {
@@ -90,12 +96,26 @@ export function MaSubscriptionsView() {
                     type="button"
                     disabled={busy}
                     onClick={() => {
-                      setBusy(true);
-                      setError("");
-                      apiSetSkuStatus(s.id, s.status === "active" ? "inactive" : "active")
-                        .then(reload)
-                        .catch((e) => setError(errorText(e)))
-                        .finally(() => setBusy(false));
+                      const stop = s.status === "active";
+                      confirm.ask(
+                        {
+                          title: `${stop ? m.skuStop : m.skuResume}: ${s.name}?`,
+                          message: stop
+                            ? "Gói sẽ không hiện trong form bán gói. Các gói đã bán không thay đổi."
+                            : "Gói sẽ hiện lại trong form bán gói.",
+                          confirmLabel: stop ? m.skuStop : m.skuResume,
+                          tone: stop ? "danger" : "primary",
+                        },
+                        async () => {
+                          setBusy(true);
+                          try {
+                            await apiSetSkuStatus(s.id, stop ? "inactive" : "active");
+                            await reload();
+                          } finally {
+                            setBusy(false);
+                          }
+                        },
+                      );
                     }}
                   >
                     {s.status === "active" ? m.skuStop : m.skuResume}
@@ -118,7 +138,7 @@ export function MaSubscriptionsView() {
             onBusy={setBusy}
             onError={setError}
             onDone={(text) => {
-              setDone(text);
+              notifySuccess(text);
               void reload();
             }}
           />
@@ -126,7 +146,7 @@ export function MaSubscriptionsView() {
       ) : null}
 
       {error ? <p className="mt-4 text-sm text-rose-700">{error}</p> : null}
-      {done ? <p className="mt-4 text-sm text-green-800">{done}</p> : null}
+      {confirm.dialog}
 
       <section className="mt-8">
         <h2 className="text-base font-bold">{m.listTitle}</h2>
@@ -155,19 +175,16 @@ export function MaSubscriptionsView() {
                       {statusLabel[row.status] ?? row.status}
                     </Badge>
                   </td>
-                  <td className="px-3 py-3 text-right">
+                  <td className="px-3 py-3 text-right whitespace-nowrap">
                     {canSell && row.status === "active" ? (
                       <Button
                         variant="outline"
                         type="button"
+                        className="whitespace-nowrap"
                         disabled={busy}
                         onClick={() => {
-                          setBusy(true);
-                          setError("");
-                          apiCancelSubscription(row.id)
-                            .then(reload)
-                            .catch((e) => setError(errorText(e)))
-                            .finally(() => setBusy(false));
+                          setCancelError("");
+                          setCancelTarget(row);
                         }}
                       >
                         {m.cancel}
@@ -180,6 +197,48 @@ export function MaSubscriptionsView() {
           </table>
         </div>
       </section>
+      {cancelTarget ? (
+        <ConfirmDialog
+          title={m.cancelTitle}
+          tone="danger"
+          confirmLabel={m.cancel}
+          busy={cancelBusy}
+          error={cancelError}
+          message={
+            <>
+              <p className="font-semibold text-slate-900">{cancelTarget.studentName} · {cancelTarget.sku?.name ?? "—"}</p>
+              <dl className="mt-2 grid max-w-xs grid-cols-2 gap-1 text-sm">
+                <dt className="text-slate-500">{m.cancelSessionsLeft}</dt>
+                <dd className="text-right tabular-nums">{cancelTarget.remainingSessions}/{cancelTarget.sessions}</dd>
+                <dt className="text-slate-500">{m.colFinal}</dt>
+                <dd className="text-right tabular-nums">{formatVnd(cancelTarget.finalPrice)}</dd>
+              </dl>
+              <ul className="mt-3 list-disc space-y-1 pl-5">
+                <li>{m.cancelEffectStatus}</li>
+                <li>{m.cancelEffectVoid}</li>
+                <li>{m.cancelEffectNoRefund}</li>
+              </ul>
+            </>
+          }
+          onConfirm={() => {
+            const target = cancelTarget;
+            setCancelBusy(true);
+            setCancelError("");
+            apiCancelSubscription(target.id)
+              .then(() => {
+                setCancelTarget(null);
+                notifySuccess(`${m.cancelDone}: ${target.studentName}`);
+                return reload();
+              })
+              .catch((e) => setCancelError(errorText(e)))
+              .finally(() => setCancelBusy(false));
+          }}
+          onCancel={() => {
+            setCancelError("");
+            setCancelTarget(null);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -196,6 +255,7 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirmAction();
 
   return (
     <Card className="mt-4 p-4">
@@ -205,26 +265,34 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
         onSubmit={(e) => {
           e.preventDefault();
           if (!name.trim()) return;
-          setBusy(true);
-          setError("");
-          apiCreateSku({
-            name,
-            kind,
-            sessions: Number(sessions) || 0,
-            months: Number(months) || 1,
-            price: Number(price) || 0,
-            deposit: Number(deposit) || 0,
-            note,
-          })
-            .then(async () => {
-              setName("");
-              setPrice("");
-              setDeposit("");
-              setNote("");
-              await onCreated();
-            })
-            .catch((err) => setError(errorText(err)))
-            .finally(() => setBusy(false));
+          confirm.ask(
+            {
+              title: "Tạo gói mới?",
+              message: `${name.trim()} · ${kind === "hold" ? m.kindHold : m.kindCourse} · ${Number(sessions) || 0} buổi · ${Number(months) || 1} tháng · ${formatVnd(Number(price) || 0)}`,
+              confirmLabel: m.skuNew,
+            },
+            async () => {
+              setBusy(true);
+              try {
+                await apiCreateSku({
+                  name,
+                  kind,
+                  sessions: Number(sessions) || 0,
+                  months: Number(months) || 1,
+                  price: Number(price) || 0,
+                  deposit: Number(deposit) || 0,
+                  note,
+                });
+                setName("");
+                setPrice("");
+                setDeposit("");
+                setNote("");
+                await onCreated();
+              } finally {
+                setBusy(false);
+              }
+            },
+          );
         }}
       >
         <Field label={m.skuName}><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -244,6 +312,7 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
         </div>
       </form>
       {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
+      {confirm.dialog}
     </Card>
   );
 }
@@ -276,6 +345,7 @@ function SellForm({
   const [promoName, setPromoName] = useState("");
   const [note, setNote] = useState("");
   const [localError, setLocalError] = useState("");
+  const confirm = useConfirmAction();
 
   const sku = skus.find((s) => s.id === skuId);
   const discountNum = Math.max(0, Math.trunc(Number(discount) || 0));
@@ -293,27 +363,36 @@ function SellForm({
           if (!sku) return setLocalError(m.needSku);
           if (!studentName.trim()) return setLocalError(m.needName);
           if (sku.kind === "course" && !courseId) return setLocalError(m.needCourse);
-          onBusy(true);
-          apiCreateSubscription({
-            skuId: sku.id,
-            courseId,
-            studentId: studentId || undefined,
-            studentName,
-            day,
-            discountAmount: discountNum,
-            promotionName: promoName,
-            note,
-          })
-            .then(() => {
-              setStudentId("");
-              setStudentName("");
-              setDiscount("");
-              setPromoName("");
-              setNote("");
-              onDone(`${m.sell}: ${studentName.trim()} · ${sku.name}`);
-            })
-            .catch((err) => onError(errorText(err)))
-            .finally(() => onBusy(false));
+          confirm.ask(
+            {
+              title: "Bán gói cho học viên?",
+              message: `${studentName.trim()} · ${sku.name} · thanh toán ${formatVnd(payable)}${discountNum ? ` (đã giảm ${formatVnd(discountNum)})` : ""}. Gói sẽ được ghi vào hồ sơ học viên.`,
+              confirmLabel: m.sell,
+            },
+            async () => {
+              onBusy(true);
+              try {
+                await apiCreateSubscription({
+                  skuId: sku.id,
+                  courseId,
+                  studentId: studentId || undefined,
+                  studentName,
+                  day,
+                  discountAmount: discountNum,
+                  promotionName: promoName,
+                  note,
+                });
+                setStudentId("");
+                setStudentName("");
+                setDiscount("");
+                setPromoName("");
+                setNote("");
+                onDone(`${m.sell}: ${studentName.trim()} · ${sku.name}`);
+              } finally {
+                onBusy(false);
+              }
+            },
+          );
         }}
       >
         <div className="grid gap-3 md:grid-cols-4 md:items-end">
@@ -378,6 +457,7 @@ function SellForm({
         ) : null}
         {localError ? <p className="text-sm text-rose-700">{localError}</p> : null}
       </form>
+      {confirm.dialog}
     </Card>
   );
 }

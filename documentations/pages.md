@@ -9,13 +9,13 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/` | Redirect → `/overview` |
 | `/overview` | Tổng quan — chào + task gần nhất + KPI + ops strip + chart. **MA:** catalog (`classes`/`courses`/`rooms`/`teachers`) + finance API + tasks + holds; lead/attendance chi tiết vẫn demo-only (KPI 0). Home sau login MA |
 | `/schedule` | Lịch = **Classes** (buổi). Kéo thả / điểm danh / đổi GV·phòng / hủy buổi. Bộ lọc drawer kiểu Google Calendar: checkbox màu multi-select theo GV / phòng (nhóm theo cơ sở) / khóa / trạng thái — không tick = tất cả. **MA:** `useMaCatalogData`; kéo thả → `apiUpdateClass`; ClassDrawer MA; không tạo buổi lẻ one-off |
-| `/students` · `/students/[id]` | Học viên · KPI lọc được + bảng vận hành + panel phải (tab Tổng quan / Khóa / Điểm danh / Thanh toán / Bảo lưu / Ghi chú). Tổng quan sửa được thông tin cá nhân (owner, lễ tân). **MA:** `MaStudentsView` — honor `?q=` (seed ô tìm từ Command Palette) |
+| `/students` · `/students/[id]` | Học viên · KPI lọc được + bảng vận hành + panel phải (tab Tổng quan / Khóa / Điểm danh / Thanh toán / Bảo lưu / Ghi chú). Tổng quan sửa được thông tin cá nhân (owner, lễ tân). **MA:** `MaStudentsView` — honor `?q=` (seed ô tìm từ Command Palette); lọc trạng thái theo `computed_status` (Đang học · Hết gói · Chưa có gói · Bảo lưu · Học thử · Tạm nghỉ · Ngừng học); badge bảng/drawer theo `computed_status`; tên HV / **Xem** mở `MaStudentDrawer` (Hồ sơ + CTA Ghi danh / Xin bảo lưu / Sửa · Gói học + chip `#id` + Ghi danh gói mới · Học phí theo quyền · Bảo lưu theo quyền: Duyệt / Từ chối / Kết thúc sớm). Drawer mở theo `?open=<studentId>`. `/students/[id]` vẫn là trang demo (Dexie) |
 | `/courses` · `/courses/[id]` · `/courses/view` | Khóa · tạo drawer; demo detail `/courses/[id]`; **MA detail** `/courses/view/?code=` + CTA **Sinh buổi** (`generate-classes`) |
 | `/classes` · `/classes/[id]` | Buổi học · filter (khóa/GV/phòng/status/ngày) + session drawer (roster / điểm danh / đổi GV·phòng / hủy / conflict) |
 | `/teachers` · `/teachers/[id]` | Giáo viên · courses + upcoming classes |
 | `/rooms` | Phòng — tab **Lịch phòng** + **Danh sách** CRUD |
 | `/subscriptions` | **MA:** danh mục SKU (tạo / ngừng bán), bán gói, list + hủy. Demo: Dexie. Gate điểm danh theo remaining |
-| `/mid-course-enroll` | Ghi danh giữa khóa — preview prorate buổi còn lại + giá; MA → `POST …/subscriptions/mid-course` |
+| `/mid-course-enroll` | Ghi danh giữa khóa — bước 1 chọn HV bằng ô tìm nhanh (tên / SĐT / email / mã HV, `components/student-quick-picker.tsx`); đọc `?student=` từ drawer; preview prorate buổi còn lại + giá; MA → `POST …/subscriptions/mid-course` |
 | `/promotion` | Chương trình giảm học phí. Điều kiện AND. Mã không / OR / AND. Áp lúc ghi danh và thu phí |
 | `/follow-up` | Pipeline lead / chăm sóc (lọc theo post CTA) |
 | `/campaigns` · `/campaigns/[id]` | Link CTA social — tạo link, copy `/r/{slug}`, KPI click/lead, tạm dừng |
@@ -27,7 +27,7 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/revenue` | Doanh thu |
 | `/collections` | Lịch sử thu. Mỗi dòng có icon xuất **Phiếu xác nhận học phí** → `/receipt?id=` |
 | `/receipt` | Phiếu xác nhận học phí A4 (tiếng Việt, print-ready, số phiếu `{MÃ}{yy}.{mm}.{seq}`). Nguồn: Payment + Subscription + Installment |
-| `/holds` | Bảo lưu (Ops) |
+| `/holds` | Bảo lưu (Ops). `?open=<holdId>` mở chi tiết phiếu (MA + demo); học viên/phiếu là chip `#id` link. |
 | `/attendance` · `/qr-attendance` | Lễ tân điểm hộ: **MA** có **date picker** (mặc định hôm nay) để chọn buổi ngày khác — UAT-BUG-02. Mark/clear qua API attendance. QR + geofence = demo |
 | `/tasks` | Tác vụ — demo Dexie; **MA** → API (`ma-tasks-api.md`). Drawer tab hoạt động: Tất cả / Comment / Lịch sử. Ảnh mô tả/comment: thumbnail bấm mở lightbox |
 | `/staff` | **MA boss only** — quản lý TK (tạo/sửa/đổi MK/khóa/chi nhánh/share) (`ma-staff.md`) |
@@ -39,3 +39,7 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | *(shell header desktop)* | Trái: ô **search** → Command Palette (Ctrl+K) — **MA + demo**. Palette MA: dữ liệu API (HV/khóa/lớp/GV/phòng/task + nợ nếu có quyền tiền); hit HV → `/students?q=`, khóa → `/courses/view/?code=`. Phải: VI/EN · chuông (MA: badge từ `GET /notifications/unread-count`, popover `GET /notifications`; demo: tĩnh) · CTA theo role (**Thu học phí** · **Điểm danh** · **Ghi danh giữa khóa** · **Báo cáo**) · avatar (xl+) · logout. FAB palette cũng bật trên MA |
 
 Redirect legacy → canonical: `/` → `/overview`; `/enroll` → `/mid-course-enroll`; `/leads` → `/follow-up`; `/finance/collect` `/fees` `/thu-hoc-phi` → `/collect-fees`; `/finance/debts` `/cong-no` → `/receivables`; `/finance/revenue` `/doanh-thu` → `/revenue`; `/finance/ledger` → `/collections`; `/ai` → `/dolphin-ai`; `/diem-danh-qr` → `/qr-attendance`; `/dat-phong` → `/room-bookings`; VI khác → EN như trước.
+
+**Thông báo thành công:** popup `SuccessPopup` (mount trong `AppShell`) qua `notifySuccess()`; lỗi giữ inline.
+
+**Xác nhận thao tác quan trọng:** dùng `ConfirmDialog` (không `window.confirm`). Hủy gói (Subscription MA), hủy buổi (class drawer), khóa nhân viên (`/staff`), xóa role (`/settings/access`).

@@ -45,3 +45,21 @@ Preset trong `components/skeletons.tsx` (dùng `Skeleton` pulse brand-50):
 Quy ước MA: `loading && empty` → skeleton; có data cũ thì giữ UI + spinner nhẹ (không flash trống).
 
 Đổi visual → cập nhật file này + `documentations/changelog.md` cùng task.
+
+## Thông báo thành công
+
+- Dùng popup `notifySuccess(msg)` (icon check xanh, giữa màn hình, tự đóng ~2.6s).
+- Không dùng dòng chữ xanh inline cho xác nhận thành công; lỗi vẫn inline (rose) hoặc `system-error` dialog.
+
+## Xác nhận thao tác quan trọng
+
+- Hủy / khóa / xóa / thao tác không hoàn tác → `ConfirmDialog` (nền mờ, icon cảnh báo, tiêu đề hỏi thẳng, nêu hệ quả bằng gạch đầu dòng).
+- Nút xác nhận `danger` (đỏ `rose-600`); nút phụ «Quay lại» outline. Lỗi API hiện trong popup, không đóng.
+- Không dùng `window.confirm` mới.
+- **Mọi CTA ghi dữ liệu** (tạo / lưu / sửa / xóa / đổi trạng thái / điểm danh / bảo lưu / thu tiền / ghi danh / phân công / cấu hình quyền…) đều hỏi xác nhận trước, cả nhánh MA (API) lẫn demo (Dexie). Dùng hook `useConfirmAction()` (`components/confirm-action.tsx`): `const guard = useConfirmAction();` → `guard.ask({ title, message, confirmLabel, tone }, run)` → render `{guard.dialog}` ở **gốc component**, ngoài drawer/modal/form (tránh bị cắt bởi overflow/transform). `run` **throw** `Error` để lỗi hiện trong popup (popup giữ nguyên để sửa).
+- Không hỏi xác nhận: copy / chia sẻ / mở Zalo / điều hướng / lọc / đánh dấu đã đọc từng thông báo / form công khai `/r/[slug]`.
+
+## Chip ID & liên kết liên quan
+
+- Mọi id quan hệ (học viên, khóa, lớp, GV, phiếu bảo lưu, khoản thu, gói) hiện bằng `EntityRef` (`components/entity-ref.tsx`): chip `#id` font mono; có `href` thì là link tới chi tiết, không có thì chỉ hiển thị.
+- Chi tiết MA mở bằng drawer trên trang list với query `?open=<id>` (`lib/open-param.ts`); không dùng `/…/[id]` (demo Dexie).

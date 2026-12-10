@@ -1,5 +1,9 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { EntityRef } from "@/components/entity-ref";
+import { setOpenParam } from "@/lib/open-param";
+
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { PageListSkeleton } from "@/components/skeletons";
@@ -13,6 +17,7 @@ import { useHoldsData, type HoldView } from "@/lib/ops/use-holds-data";
 import { initials, localDayKey } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Hold } from "@/types";
+import { useConfirmAction } from "@/components/confirm-action";
 
 type Tab = "pending" | "active" | "expired" | "all";
 
@@ -29,9 +34,15 @@ export default function HoldsPage() {
   const ma = isMaStudioMode();
   const { views, loading, decide, reload } = useHoldsData();
   const [tab, setTab] = useState<Tab>("pending");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get("open"));
+  function closeOpen() {
+    setOpenId(null);
+    setOpenParam(null);
+  }
   const [rejectReason, setRejectReason] = useState("");
   const [message, setMessage] = useState("");
+  const guard = useConfirmAction();
   const today = localDayKey();
   const open: HoldView | null = views.find((v) => v.hold.id === openId) ?? null;
 
@@ -50,31 +61,72 @@ export default function HoldsPage() {
     return <PageListSkeleton />;
   }
 
+  /** Lỗi từ `decide` được throw để hiện trong popup xác nhận. */
+  function askApprove() {
+    if (!open) return;
+    guard.ask(
+      {
+        title: "Duyệt yêu cầu bảo lưu?",
+        message: `${open.studentName} · ${open.hold.fromDay} → ${open.hold.toDay}`,
+        confirmLabel: t.hold.approve,
+      },
+      approve,
+    );
+  }
+
+  function askReject() {
+    if (!open) return;
+    guard.ask(
+      {
+        title: "Từ chối yêu cầu bảo lưu?",
+        message: `${open.studentName} · ${open.hold.fromDay} → ${open.hold.toDay}${rejectReason.trim() ? ` · Lý do: ${rejectReason.trim()}` : ""}`,
+        confirmLabel: t.hold.reject,
+        tone: "danger",
+      },
+      reject,
+    );
+  }
+
+  function askFinishEarly() {
+    if (!open) return;
+    guard.ask(
+      {
+        title: "Kết thúc bảo lưu sớm?",
+        message: `${open.studentName} · ${open.hold.fromDay} → ${open.hold.toDay}`,
+        confirmLabel: t.hold.endEarly,
+        tone: "danger",
+      },
+      finishEarly,
+    );
+  }
+
   async function approve() {
     if (!open) return;
     const err = await decide(open.hold.id, "approve");
-    setMessage(err);
-    if (!err) setTab("active");
+    if (err) throw new Error(err);
+    setMessage("");
+    setTab("active");
   }
 
   async function reject() {
     if (!open) return;
     const err = await decide(open.hold.id, "reject", rejectReason);
-    setMessage(err);
-    if (!err) {
-      setRejectReason("");
-      setTab("expired");
-    }
+    if (err) throw new Error(err);
+    setMessage("");
+    setRejectReason("");
+    setTab("expired");
   }
 
   async function finishEarly() {
     if (!open) return;
     const err = await decide(open.hold.id, "end");
-    setMessage(err);
-    if (!err) setTab("expired");
+    if (err) throw new Error(err);
+    setMessage("");
+    setTab("expired");
   }
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -107,7 +159,7 @@ export default function HoldsPage() {
               <button
                 type="button"
                 className="flex w-full items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-4 text-left"
-                onClick={() => { setOpenId(h.id); setMessage(""); setRejectReason(h.rejectReason ?? ""); }}
+                onClick={() => { setOpenId(h.id); setOpenParam(h.id); setMessage(""); setRejectReason(h.rejectReason ?? ""); }}
               >
                 <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white" style={{ background: v.avatarColor }}>
                   {initials(v.studentName || "?")}
@@ -127,7 +179,7 @@ export default function HoldsPage() {
       </ul>
       {open ? (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
-          <button className="absolute inset-0" aria-label={t.common.close} onClick={() => setOpenId(null)} />
+          <button className="absolute inset-0" aria-label={t.common.close} onClick={closeOpen} />
           <aside className="relative h-full w-[80%] max-w-md overflow-y-auto bg-white p-5">
             {(() => {
               const h = open.hold;
@@ -136,6 +188,10 @@ export default function HoldsPage() {
                 <>
                   <h2 className="crm-page-title">{open.studentName}</h2>
                   <p className="text-sm text-slate-500">{open.packName} · {fill(t.drawer.sessionsLeft, { n: open.remainingSessions })}</p>
+                  <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                    Học viên <EntityRef id={h.studentId} href={`/students?open=${h.studentId}`} /> · Phiếu <EntityRef id={h.id} />
+                    {open.courseName ? <span>· {open.courseName}</span> : null}
+                  </p>
                   <Badge tone={h.status === "pending" ? "warn" : h.status === "approved" ? "info" : "neutral"}>{holdStatusLabel(h.status, lang)}</Badge>
                   <h3 className="mt-4 text-sm font-semibold">{t.hold.reason}</h3>
                   <p className="mt-1 text-sm">{h.reason}</p>
@@ -143,8 +199,7 @@ export default function HoldsPage() {
                   <p className="mt-1 text-sm">{h.fromDay} → {h.toDay}</p>
                   <h3 className="mt-4 text-sm font-semibold">{t.hold.rules}</h3>
                   <ul className="mt-1 space-y-1 text-sm">
-                    <li className={open.gifted ? "text-green-700" : "text-amber-800"}>{open.gifted ? t.hold.giftOk : t.hold.giftNeed}</li>
-                    {!open.gifted ? <li className={open.bought ? "text-green-700" : "text-rose-700"}>{open.bought ? t.hold.boughtOk : t.hold.boughtNeed}</li> : null}
+                    <li className={open.bought ? "text-green-700" : "text-rose-700"}>{open.bought ? t.hold.boughtOk : t.hold.boughtNeed}</li>
                     <li>{t.hold.freeze}</li>
                     <li>{fill(t.hold.keepSeat, { class: open.courseName || "—" })}</li>
                     <li>{open.skippedSessions > 0 ? fill(t.hold.skippedN, { n: open.skippedSessions }) : t.hold.skippedOk}</li>
@@ -152,12 +207,12 @@ export default function HoldsPage() {
                   {h.rejectReason ? <p className="mt-3 text-sm text-rose-700">{t.hold.rejectReason}: {h.rejectReason}</p> : null}
                   {manager && h.status === "pending" ? (
                     <div className="mt-4 space-y-2">
-                      <Button className="min-h-12 w-full" onClick={() => void approve()}>{t.hold.approve}</Button>
+                      <Button className="min-h-12 w-full" onClick={askApprove}>{t.hold.approve}</Button>
                       <input className={inputClass} placeholder={t.hold.rejectReason} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
-                      <Button className="min-h-12 w-full" variant="outline" onClick={() => void reject()}>{t.hold.reject}</Button>
+                      <Button className="min-h-12 w-full" variant="outline" onClick={askReject}>{t.hold.reject}</Button>
                     </div>
                   ) : null}
-                  {manager && living ? <Button className="mt-4 min-h-12 w-full" variant="outline" onClick={() => void finishEarly()}>{t.hold.endEarly}</Button> : null}
+                  {manager && living ? <Button className="mt-4 min-h-12 w-full" variant="outline" onClick={askFinishEarly}>{t.hold.endEarly}</Button> : null}
                   {!manager ? <p className="mt-4 text-sm text-slate-500">{t.hold.managerOnly}</p> : null}
                 </>
               );
@@ -166,5 +221,7 @@ export default function HoldsPage() {
         </div>
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }

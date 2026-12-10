@@ -3,6 +3,16 @@ import type { Level } from "@/types";
 
 export type MaStudentStatus = "active" | "hold" | "paused" | "trial" | "inactive";
 
+/** Trạng thái hiển thị: tính từ backend (view `v_student_states`). */
+export type MaStudentComputedStatus =
+  | "active"
+  | "hold"
+  | "expired"
+  | "no_package"
+  | "paused"
+  | "trial"
+  | "inactive";
+
 export type MaStudent = {
   id: string;
   code: string;
@@ -13,6 +23,10 @@ export type MaStudent = {
   branchId: string;
   level: Level;
   status: MaStudentStatus;
+  /** Trạng thái tính toán (không lưu cứng). */
+  computedStatus: MaStudentComputedStatus;
+  /** Tổng buổi còn lại trong các gói đang dùng được. */
+  activeRemainingSessions: number;
   parentName: string;
   parentPhone: string;
   joinedDay: string;
@@ -29,11 +43,19 @@ type ApiStudent = {
   branch_id: number;
   level: string;
   status: string;
+  computed_status?: string;
+  active_remaining_sessions?: number;
   parent_name: string;
   parent_phone: string;
   joined_day: string | null;
   note: string;
 };
+
+const COMPUTED: MaStudentComputedStatus[] = ["active", "hold", "expired", "no_package", "paused", "trial", "inactive"];
+
+function toComputedStatus(v: string | undefined, fallback: MaStudentStatus): MaStudentComputedStatus {
+  return COMPUTED.includes(v as MaStudentComputedStatus) ? (v as MaStudentComputedStatus) : (fallback === "hold" ? "hold" : "active");
+}
 
 export function mapMaStudent(r: ApiStudent): MaStudent {
   const level: Level = r.level === "inter" || r.level === "advance" ? r.level : "begin";
@@ -51,6 +73,8 @@ export function mapMaStudent(r: ApiStudent): MaStudent {
     branchId: r.branch_id > 0 ? String(r.branch_id) : "",
     level,
     status,
+    computedStatus: toComputedStatus(r.computed_status, status),
+    activeRemainingSessions: Number(r.active_remaining_sessions ?? 0),
     parentName: r.parent_name || "",
     parentPhone: r.parent_phone || "",
     joinedDay: r.joined_day ?? "",
@@ -130,4 +154,51 @@ export async function apiUpdateStudent(
     body: JSON.stringify(body),
   });
   return mapMaStudent(res.data);
+}
+
+/* ───────── Chi tiết học viên (drawer MA) ───────── */
+
+export type MaStudentSubscription = {
+  id: string;
+  courseId: string;
+  skuName: string;
+  day: string;
+  endDay: string;
+  sessions: number;
+  remainingSessions: number;
+  finalPrice: number;
+  status: string;
+};
+
+type ApiStudentSubscription = {
+  id: number;
+  course_id: number;
+  sku: { id: number; code: string; name: string } | null;
+  day: string | null;
+  end_day: string | null;
+  sessions: number;
+  remaining_sessions: number;
+  final_price: number;
+  status: string;
+};
+
+/** `GET /students/{id}` — hồ sơ + gói học (teacher không có gói). */
+export async function fetchMaStudentDetail(
+  id: string,
+): Promise<{ student: MaStudent; subscriptions: MaStudentSubscription[] }> {
+  const res = await crmFetch<{ data: ApiStudent & { subscriptions?: ApiStudentSubscription[] } }>(
+    `/students/${id}`,
+  );
+  const subscriptions = (res.data.subscriptions ?? []).map((s) => ({
+    id: String(s.id),
+    courseId: s.course_id > 0 ? String(s.course_id) : "",
+    skuName: s.sku?.name ?? "—",
+    day: s.day ?? "",
+    endDay: s.end_day ?? "",
+    sessions: s.sessions,
+    remainingSessions: s.remaining_sessions,
+    finalPrice: s.final_price,
+    status: s.status,
+  }));
+  return { student: mapMaStudent(res.data), subscriptions };
 }
