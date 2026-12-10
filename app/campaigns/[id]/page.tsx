@@ -7,6 +7,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button } from "@/components/ui";
 import { canManagePromotions } from "@/lib/access";
 import { setSocialPostStatus } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { leadStageLabel, leadStageTone } from "@/lib/labels";
@@ -22,6 +23,7 @@ export default function CampaignDetailPage() {
   const post = useLiveQuery(() => (id ? db.socialPosts.get(id) : undefined), [id]);
   const leads = useLiveQuery(() => (id ? db.leads.where("postId").equals(id).toArray() : []), [id]) ?? [];
   const [copied, setCopied] = useState(false);
+  const guard = useConfirmAction();
 
   if (post === undefined) {
     return <p className="text-sm text-[var(--muted)]">…</p>;
@@ -71,7 +73,18 @@ export default function CampaignDetailPage() {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => void setSocialPostStatus(post.id, post.status === "active" ? "paused" : "active")}
+              onClick={() => {
+                const pausing = post.status === "active";
+                guard.ask(
+                  {
+                    title: pausing ? "Tạm dừng chiến dịch?" : "Chạy lại chiến dịch?",
+                    message: `«${post.title}» sẽ ${pausing ? "tạm dừng" : "chạy lại"}.`,
+                    confirmLabel: pausing ? t.campaigns.pause : t.campaigns.resume,
+                    tone: pausing ? "danger" : "primary",
+                  },
+                  () => setSocialPostStatus(post.id, pausing ? "paused" : "active"),
+                );
+              }}
             >
               {post.status === "active" ? t.campaigns.pause : t.campaigns.resume}
             </Button>
@@ -123,6 +136,7 @@ export default function CampaignDetailPage() {
           </ul>
         )}
       </section>
+      {guard.dialog}
     </div>
   );
 }

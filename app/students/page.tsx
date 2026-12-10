@@ -9,6 +9,7 @@ import { StudentDrawer } from "@/components/student-drawer";
 import { Badge, Button, ctaPrimary, inputClass } from "@/components/ui";
 import { canSeeContact, canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { createTask } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { usePageQuery } from "@/lib/page-query";
@@ -19,6 +20,7 @@ import { cn, initials, localDayKey, zaloHref } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import type { Attendance, Course, Level, Student, Subscription, User } from "@/types";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 type StatusFilter = "all" | "studying" | "hold" | "paused" | "trial";
 type KpiFilter = "all" | "new" | "active" | "follow" | "unpaid";
@@ -87,6 +89,7 @@ export default function StudentsPage() {
 
 function DemoStudentsPage() {
   const { lang, t } = useI18n();
+  const guard = useConfirmAction();
   const user = useAuthStore((s) => s.user);
   const role = user?.role;
   const seeContact = canSeeContact(role);
@@ -122,7 +125,6 @@ function DemoStudentsPage() {
   const touchMoved = useRef(false);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(20);
-  const [bulkMsg, setBulkMsg] = useState("");
   const { student, tab: tabQuery } = usePageQuery();
   const today = localDayKey();
 
@@ -278,18 +280,28 @@ function DemoStudentsPage() {
     }
   }
 
-  async function assignFollow(list: Student[]) {
-    for (const st of list) {
-      await createTask({
-        title: `${t.students.kpiFollow}: ${st.name}`,
-        priority: st.remainingSessions <= 3 || st.debt > 0 ? "high" : "medium",
-        branchId: st.branchId,
-        dueDay: today,
-        note: st.id,
-      });
-    }
-    setBulkMsg(t.students.followDone);
-    setSelected([]);
+  /** Tạo việc follow-up hàng loạt: hỏi xác nhận trước. */
+  function askAssignFollow(list: Student[]) {
+    guard.ask(
+      {
+        title: `Tạo việc follow-up cho ${list.length} học viên?`,
+        message: "Mỗi học viên sẽ có một việc theo dõi với hạn hôm nay.",
+        confirmLabel: t.students.assignFollow,
+      },
+      async () => {
+        for (const st of list) {
+          await createTask({
+            title: `${t.students.kpiFollow}: ${st.name}`,
+            priority: st.remainingSessions <= 3 || st.debt > 0 ? "high" : "medium",
+            branchId: st.branchId,
+            dueDay: today,
+            note: st.id,
+          });
+        }
+        notifySuccess(t.students.followDone);
+        setSelected([]);
+      },
+    );
   }
 
   function download(list: Student[]) {
@@ -356,6 +368,7 @@ function DemoStudentsPage() {
           : "lg:grid-cols-[1.75rem_minmax(8rem,12rem)_minmax(8rem,14rem)_minmax(7rem,11rem)_minmax(5.5rem,1fr)_minmax(4.5rem,0.8fr)_minmax(5rem,0.9fr)]";
 
   return (
+    <>
     <div className="flex min-h-0 flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
         <div>
@@ -470,10 +483,9 @@ function DemoStudentsPage() {
         <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 lg:right-20 lg:bottom-6 lg:left-[276px]">
           <span className="text-sm font-semibold">{fill(t.students.selected, { n: picked.length })}</span>
           {seeContact ? <Button type="button" variant="outline" onClick={() => openZalo(picked)}>{t.students.message}</Button> : null}
-          <Button type="button" variant="outline" onClick={() => void assignFollow(picked)}>{t.students.assignFollow}</Button>
+          <Button type="button" variant="outline" onClick={() => askAssignFollow(picked)}>{t.students.assignFollow}</Button>
           <Button type="button" variant="outline" onClick={() => download(picked)}>{t.students.export}</Button>
           <Button type="button" variant="ghost" onClick={() => setSelected([])}>{t.students.clearSelection}</Button>
-          {bulkMsg ? <span className="text-sm text-green-700">{bulkMsg}</span> : null}
         </div>
       ) : null}
 
@@ -624,5 +636,7 @@ function DemoStudentsPage() {
         />
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }

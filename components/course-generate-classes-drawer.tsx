@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Button, inputClassInline } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { apiGenerateCourseClasses } from "@/lib/api/crm-courses";
@@ -50,6 +51,7 @@ export function CourseGenerateClassesDrawer({
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const guard = useConfirmAction();
   const rowRefs = useRef<Map<string, HTMLLIElement>>(new Map());
 
   const weeks = useMemo(() => groupSessionsByWeek(sessions), [sessions]);
@@ -99,7 +101,8 @@ export function CourseGenerateClassesDrawer({
     focusSession(day);
   }
 
-  async function confirm() {
+  /** Validate inline, sau đó hỏi xác nhận. Lỗi API hiện trong popup. */
+  function askGenerate() {
     if (selectedDays.length === 0) {
       setError(t.catalog.genNeedDays);
       return;
@@ -112,14 +115,23 @@ export function CourseGenerateClassesDrawer({
         return;
       }
     }
-    setSaving(true);
     setError("");
+    guard.ask(
+      {
+        title: "Tạo buổi học theo lịch mẫu?",
+        message: `${course.name} · ${selectedDays.length} ngày trong tuần, ${templateStart}–${templateEnd}. Các buổi sẽ được thêm vào lịch của khóa.`,
+        confirmLabel: t.catalog.genConfirm,
+      },
+      generate,
+    );
+  }
+
+  async function generate() {
+    setSaving(true);
     try {
       await apiGenerateCourseClasses(course.id, selectedGenerateSessions(sessions));
       onDone();
       requestClose();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : t.common.fail);
     } finally {
       setSaving(false);
     }
@@ -351,10 +363,11 @@ export function CourseGenerateClassesDrawer({
         <Button type="button" variant="outline" className="flex-1" disabled={saving} onClick={requestClose}>
           {t.common.cancel}
         </Button>
-        <Button type="button" className="flex-1" busy={saving} onClick={() => void confirm()}>
+        <Button type="button" className="flex-1" busy={saving} onClick={askGenerate}>
           {t.catalog.genConfirm}
         </Button>
       </footer>
+      {guard.dialog}
     </CrmDrawerShell>
   );
 }

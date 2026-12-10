@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, inputClass } from "@/components/ui";
 import { canManagePromotions } from "@/lib/access";
 import { savePromotion } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { asPromotion, benefitText, promotionPhase, type PromotionPhase } from "@/lib/promotions";
@@ -89,6 +90,7 @@ export default function PromotionsPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const guard = useConfirmAction();
   const [copied, setCopied] = useState("");
 
   const visible = useMemo(
@@ -116,6 +118,19 @@ export default function PromotionsPage() {
 
   function toggle<T>(list: T[], value: T) {
     return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+  }
+
+  /** Popup xác nhận trước khi lưu; lỗi nghiệp vụ throw về popup. */
+  function askSave() {
+    if (!draft) return;
+    guard.ask(
+      {
+        title: draft.id ? "Lưu thay đổi khuyến mãi?" : "Tạo khuyến mãi mới?",
+        message: `«${draft.name.trim() || "—"}» · ${draft.startDay} → ${draft.endDay}. Khuyến mãi sẽ được áp dụng khi học viên đủ điều kiện.`,
+        confirmLabel: t.promo.save,
+      },
+      save,
+    );
   }
 
   async function save() {
@@ -153,10 +168,7 @@ export default function PromotionsPage() {
       and: t.promo.needAnd,
       dup: t.promo.needDup,
     };
-    if (code) {
-      setError(message[code] || code);
-      return;
-    }
+    if (code) throw new Error(message[code] || code);
     setDraft(null);
     setError("");
   }
@@ -171,6 +183,7 @@ export default function PromotionsPage() {
   const phases: PromotionPhase[] = ["running", "upcoming", "off"];
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -232,7 +245,7 @@ export default function PromotionsPage() {
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40">
           <form
             className="flex h-full w-[80%] max-w-md flex-col overflow-y-auto bg-white p-4"
-            onSubmit={(event) => { event.preventDefault(); void save(); }}
+            onSubmit={(event) => { event.preventDefault(); askSave(); }}
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-lg font-bold">{draft.id ? t.promo.edit : t.promo.create}</h2>
@@ -367,5 +380,7 @@ export default function PromotionsPage() {
         </div>
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }

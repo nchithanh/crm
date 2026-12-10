@@ -5,6 +5,7 @@ import { Button, Field, inputClass } from "@/components/ui";
 import { CrmModalShell, useOverlayClose } from "@/components/crm-overlay";
 import { shareTransferNotice } from "@/lib/share-transfer";
 import { useI18n } from "@/lib/i18n";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 export type SharePreviewInput = {
   title: string;
@@ -28,12 +29,10 @@ export function SharePreviewDialog({
   const { leaving, requestClose } = useOverlayClose(onClose);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
 
   useEffect(() => {
     if (!open || !draft) return;
     setText(draft.text);
-    setNote("");
     setBusy(false);
   }, [open, draft]);
 
@@ -42,7 +41,6 @@ export function SharePreviewDialog({
   async function confirmShare() {
     if (!draft || busy) return;
     setBusy(true);
-    setNote("");
     const result = await shareTransferNotice({
       title: draft.title,
       text: text.trim() || draft.text,
@@ -51,7 +49,7 @@ export function SharePreviewDialog({
     });
     setBusy(false);
     if (result === "aborted") return;
-    setNote(result === "copied" ? t.care.shareCopied : t.care.shareOpened);
+    notifySuccess(result === "copied" ? t.care.shareCopied : t.care.shareOpened);
     onDone?.(result);
     window.setTimeout(() => requestClose(), 500);
   }
@@ -70,7 +68,6 @@ export function SharePreviewDialog({
           />
         </Field>
       </div>
-      {note ? <p className="mt-2 text-sm text-green-800">{note}</p> : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
           {t.common.close}

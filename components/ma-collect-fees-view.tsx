@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Search } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Badge, Button, Card, inputClass } from "@/components/ui";
 import { canCollect, canSeeMoney } from "@/lib/access";
 import {
@@ -42,6 +43,7 @@ export function MaCollectFeesView() {
   const [referenceCode, setReferenceCode] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const confirm = useConfirmAction();
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<MaPayment | null>(null);
 
@@ -102,7 +104,8 @@ export function MaCollectFeesView() {
     setError("");
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  /** Validate inline; ghi nhận thu chỉ chạy sau popup xác nhận. Lỗi API hiện trong popup. */
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selected) {
       setError("Vui lòng chọn khoản cần thu.");
@@ -113,29 +116,36 @@ export function MaCollectFeesView() {
       setError("Số tiền thu phải lớn hơn 0.");
       return;
     }
-    setSubmitting(true);
     setError("");
-    try {
-      const created = await apiRecordPayment({
-        installmentId: selected.id,
-        studentId: selected.studentId,
-        studentName: selected.studentName,
-        branchId: selected.branchId,
-        paymentAccountId: method === "transfer" ? accountId : undefined,
-        amount: num,
-        method,
-        referenceCode,
-        note,
-      });
-      setReceipt(created);
-      setReferenceCode("");
-      setNote("");
-      await loadData();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không ghi nhận được thanh toán.");
-    } finally {
-      setSubmitting(false);
-    }
+    confirm.ask(
+      {
+        title: "Ghi nhận thu tiền?",
+        message: `${selected.studentName} · ${selected.title} · ${formatVnd(num)} · ${METHOD_LABELS[method]}. Phiếu thu sẽ được tạo và công nợ được cập nhật.`,
+        confirmLabel: "Ghi nhận thu",
+      },
+      async () => {
+        setSubmitting(true);
+        try {
+          const created = await apiRecordPayment({
+            installmentId: selected.id,
+            studentId: selected.studentId,
+            studentName: selected.studentName,
+            branchId: selected.branchId,
+            paymentAccountId: method === "transfer" ? accountId : undefined,
+            amount: num,
+            method,
+            referenceCode,
+            note,
+          });
+          setReceipt(created);
+          setReferenceCode("");
+          setNote("");
+          await loadData();
+        } finally {
+          setSubmitting(false);
+        }
+      },
+    );
   };
 
   if (!canCollect(role)) {
@@ -314,6 +324,7 @@ export function MaCollectFeesView() {
           )}
         </Card>
       </div>
+      {confirm.dialog}
     </div>
   );
 }

@@ -7,6 +7,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button } from "@/components/ui";
 import { canManageCatalog } from "@/lib/access";
 import { setAttendance } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
+import { attendLabel } from "@/lib/labels";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { initials } from "@/lib/utils";
@@ -14,7 +16,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import type { AttendStatus } from "@/types";
 
 export default function ClassDetailPage() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const canEdit = canManageCatalog(useAuthStore((s) => s.user?.role));
   const params = useParams();
   const id = String(params?.id ?? "");
@@ -26,6 +28,7 @@ export default function ClassDetailPage() {
   const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
   const attendance = useLiveQuery(() => db.attendance.where("classId").equals(id).toArray(), [id]) ?? [];
   const [attendMsg, setAttendMsg] = useState("");
+  const guard = useConfirmAction();
 
   if (klass === undefined) return <p className="text-sm text-slate-500">{t.common.loading}</p>;
   if (!klass) return <p className="text-sm text-slate-500">{t.common.notFound}</p>;
@@ -34,9 +37,34 @@ export default function ClassDetailPage() {
     .map((cs) => students.find((s) => s.id === cs.studentId))
     .filter(Boolean);
 
+  /** Điểm danh học viên: hỏi xác nhận trước, lỗi thuê bao hiện trong popup. */
+  function askMark(studentName: string, studentId: string, status: AttendStatus) {
+    guard.ask(
+      {
+        title: `Điểm danh «${studentName}»?`,
+        message: `Trạng thái: ${attendLabel(status, lang)}`,
+        confirmLabel: attendLabel(status, lang),
+      },
+      () => mark(studentId, status),
+    );
+  }
+
   async function mark(studentId: string, status: AttendStatus) {
     const code = await setAttendance({ classId: id, personId: studentId, subject: "student", status });
     setAttendMsg(code === "subscription" ? t.pages.subInvalid : "");
+    if (code) throw new Error(code === "subscription" ? t.pages.subInvalid : code);
+  }
+
+  function askMarkTeacher(status: AttendStatus) {
+    if (!klass?.teacherId) return;
+    guard.ask(
+      {
+        title: `Điểm danh giáo viên: ${attendLabel(status, lang)}?`,
+        message: klass.name,
+        confirmLabel: attendLabel(status, lang),
+      },
+      () => markTeacher(status),
+    );
   }
 
   async function markTeacher(status: AttendStatus) {
@@ -47,6 +75,7 @@ export default function ClassDetailPage() {
   const teacherMark = attendance.find((a) => a.subject === "teacher" && a.personId === klass.teacherId);
 
   return (
+    <>
     <div>
       <nav className="text-sm text-slate-500" aria-label="Breadcrumb">
         {course ? (
@@ -88,8 +117,8 @@ export default function ClassDetailPage() {
           <h2 className="text-base font-bold">Điểm danh giáo viên</h2>
           {canEdit ? (
             <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => void markTeacher("present")}>Có mặt</Button>
-              <Button type="button" variant="ghost" onClick={() => void markTeacher("absent")}>Vắng</Button>
+              <Button type="button" variant="outline" onClick={() => askMarkTeacher("present")}>Có mặt</Button>
+              <Button type="button" variant="ghost" onClick={() => askMarkTeacher("absent")}>Vắng</Button>
             </div>
           ) : null}
         </div>
@@ -113,9 +142,9 @@ export default function ClassDetailPage() {
                   {markRow ? <Badge tone={markRow.status === "present" ? "ok" : "warn"}>{markRow.status}</Badge> : <Badge tone="neutral">—</Badge>}
                   {canEdit ? (
                     <>
-                      <button type="button" className="text-xs font-semibold text-emerald-700" onClick={() => void mark(s.id, "present")}>Present</button>
-                      <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => void mark(s.id, "absent")}>Absent</button>
-                      <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => void mark(s.id, "excused")}>Excused</button>
+                      <button type="button" className="text-xs font-semibold text-emerald-700" onClick={() => askMark(s.name, s.id, "present")}>Present</button>
+                      <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => askMark(s.name, s.id, "absent")}>Absent</button>
+                      <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => askMark(s.name, s.id, "excused")}>Excused</button>
                     </>
                   ) : null}
                 </div>
@@ -125,5 +154,7 @@ export default function ClassDetailPage() {
         </ul>
       </section>
     </div>
+    {guard.dialog}
+    </>
   );
 }

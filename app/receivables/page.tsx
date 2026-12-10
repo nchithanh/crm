@@ -157,7 +157,7 @@ export default function FinanceDebtsPage() {
                             {t.finance.pay}
                           </Link>
                           {ma && (role === "boss" || role === "owner" || role === "accountant") ? (
-                            <MaVoidInstallmentButton id={r.id} paid={r.paid} onVoided={reload} />
+                            <MaVoidInstallmentButton id={r.id} paid={r.paid} title={r.title} onVoided={reload} />
                           ) : null}
                         </td>
                       </tr>

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Trash2, X } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Badge, Button, Card, ctaOutline, inputClass } from "@/components/ui";
 import { canManagePaymentAccounts } from "@/lib/access";
 import {
@@ -34,6 +35,7 @@ export function MaPaymentAccountsView() {
   const [accountHolder, setAccountHolder] = useState("");
   const [isDefault, setIsDefault] = useState(false);
   const [saving, setSaving] = useState(false);
+  const confirm = useConfirmAction();
 
   const [ruleAccountId, setRuleAccountId] = useState("");
   const [ruleMin, setRuleMin] = useState("0");
@@ -62,10 +64,9 @@ export function MaPaymentAccountsView() {
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.label ?? `#${id}`;
 
-  const handleCreateAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
+  /** Mọi thao tác ghi đều đi qua popup xác nhận; lỗi API throw vào popup. */
+  const createAccount = async () => {
     setSaving(true);
-    setError("");
     try {
       await apiCreatePaymentAccount({ label, bankName, bankCode, accountNumber, accountHolder, isDefault });
       setShowModal(false);
@@ -76,41 +77,65 @@ export function MaPaymentAccountsView() {
       setAccountHolder("");
       setIsDefault(false);
       await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không tạo được tài khoản thanh toán.");
     } finally {
       setSaving(false);
     }
   };
 
-  const toggleActive = async (acc: MaPaymentAccount) => {
-    try {
-      await apiUpdatePaymentAccount(acc.id, { active: !acc.active });
-      await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không cập nhật được trạng thái tài khoản.");
-    }
+  const handleCreateAccount = (e: React.FormEvent) => {
+    e.preventDefault();
+    confirm.ask(
+      {
+        title: "Thêm tài khoản nhận chuyển khoản?",
+        message: `${label.trim()} · ${bankName.trim()} ${accountNumber.trim()} · ${accountHolder.trim()}${isDefault ? " · đặt làm mặc định" : ""}.`,
+        confirmLabel: "Thêm tài khoản",
+      },
+      createAccount,
+    );
   };
 
-  const setDefault = async (id: string) => {
-    try {
-      await apiUpdatePaymentAccount(id, { isDefault: true });
-      await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không đặt được tài khoản mặc định.");
-    }
-  };
+  const askToggleActive = (acc: MaPaymentAccount) =>
+    confirm.ask(
+      {
+        title: acc.active ? "Tạm tắt tài khoản?" : "Bật lại tài khoản?",
+        message: `Trạng thái của «${acc.label}» (${acc.accountNumber}) sẽ đổi thành ${acc.active ? "Tạm tắt" : "Đang dùng"}.`,
+        confirmLabel: acc.active ? "Tạm tắt" : "Bật lại",
+        tone: acc.active ? "danger" : "primary",
+      },
+      async () => {
+        await apiUpdatePaymentAccount(acc.id, { active: !acc.active });
+        await load();
+      },
+    );
 
-  const removeAccount = async (id: string) => {
-    try {
-      await apiDeletePaymentAccount(id);
-      await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không xóa được tài khoản.");
-    }
-  };
+  const askSetDefault = (acc: MaPaymentAccount) =>
+    confirm.ask(
+      {
+        title: "Đặt làm tài khoản mặc định?",
+        message: `«${acc.label}» (${acc.accountNumber}) sẽ thay tài khoản mặc định hiện tại.`,
+        confirmLabel: "Đặt mặc định",
+      },
+      async () => {
+        await apiUpdatePaymentAccount(acc.id, { isDefault: true });
+        await load();
+      },
+    );
 
-  const saveRule = async () => {
+  const askRemoveAccount = (acc: MaPaymentAccount) =>
+    confirm.ask(
+      {
+        title: "Xóa tài khoản thanh toán?",
+        message: `«${acc.label}» (${acc.accountNumber}) sẽ bị xóa khỏi danh sách. Hành động này không hoàn tác.`,
+        confirmLabel: "Xóa tài khoản",
+        tone: "danger",
+      },
+      async () => {
+        await apiDeletePaymentAccount(acc.id);
+        await load();
+      },
+    );
+
+  const saveRule = () => {
     const min = Number(ruleMin);
     const maxRaw = ruleMax.trim();
     const max = maxRaw === "" ? null : Number(maxRaw);
@@ -123,30 +148,40 @@ export function MaPaymentAccountsView() {
       return;
     }
     setError("");
-    try {
-      await apiCreatePaymentRoute({
-        paymentAccountId: ruleAccountId,
-        minAmount: min,
-        maxAmount: max,
-        priority: Number(rulePriority) || 0,
-      });
-      setRuleMin("0");
-      setRuleMax("");
-      setRulePriority("0");
-      await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không lưu được luật định tuyến.");
-    }
+    confirm.ask(
+      {
+        title: "Thêm luật chọn tài khoản?",
+        message: `Khoản từ ${formatVnd(min)} đến ${max == null ? "không giới hạn" : formatVnd(max)} sẽ vào «${accountName(ruleAccountId)}». Ưu tiên ${Number(rulePriority) || 0}.`,
+        confirmLabel: "Thêm luật",
+      },
+      async () => {
+        await apiCreatePaymentRoute({
+          paymentAccountId: ruleAccountId,
+          minAmount: min,
+          maxAmount: max,
+          priority: Number(rulePriority) || 0,
+        });
+        setRuleMin("0");
+        setRuleMax("");
+        setRulePriority("0");
+        await load();
+      },
+    );
   };
 
-  const removeRule = async (id: string) => {
-    try {
-      await apiDeletePaymentRoute(id);
-      await load();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không xóa được luật.");
-    }
-  };
+  const askRemoveRule = (route: MaPaymentRoute) =>
+    confirm.ask(
+      {
+        title: "Xóa luật này?",
+        message: `Luật ${formatVnd(route.minAmount)} – ${route.maxAmount == null ? "không giới hạn" : formatVnd(route.maxAmount)} → «${accountName(route.paymentAccountId)}» sẽ bị gỡ.`,
+        confirmLabel: "Xóa luật",
+        tone: "danger",
+      },
+      async () => {
+        await apiDeletePaymentRoute(route.id);
+        await load();
+      },
+    );
 
   return (
     <div className="flex flex-col gap-4">
@@ -187,14 +222,14 @@ export function MaPaymentAccountsView() {
                   {canEdit ? (
                     <>
                       {!account.isDefault ? (
-                        <Button type="button" variant="outline" className="h-9 min-h-9 px-3 text-xs" onClick={() => void setDefault(account.id)}>
+                        <Button type="button" variant="outline" className="h-9 min-h-9 px-3 text-xs" onClick={() => askSetDefault(account)}>
                           Đặt mặc định
                         </Button>
                       ) : null}
-                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => void toggleActive(account)}>
+                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => askToggleActive(account)}>
                         {account.active ? "Tạm tắt" : "Bật lại"}
                       </Button>
-                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => void removeAccount(account.id)}>
+                      <Button type="button" variant="ghost" className="h-9 min-h-9 px-3 text-xs" onClick={() => askRemoveAccount(account)}>
                         Xóa
                       </Button>
                     </>
@@ -224,7 +259,7 @@ export function MaPaymentAccountsView() {
                 <input type="number" min={0} value={ruleMax} onChange={(e) => setRuleMax(e.target.value)} placeholder="Đến (để trống = không giới hạn)" className={inputClass} />
               </div>
               <input type="number" value={rulePriority} onChange={(e) => setRulePriority(e.target.value)} placeholder="Ưu tiên (số lớn hơn được xét trước)" className={inputClass} />
-              <Button type="button" onClick={() => void saveRule()} className="w-full">
+              <Button type="button" onClick={() => saveRule()} className="w-full">
                 Thêm luật
               </Button>
             </div>
@@ -240,7 +275,7 @@ export function MaPaymentAccountsView() {
                   </span>
                 </span>
                 {canEdit ? (
-                  <button type="button" onClick={() => void removeRule(route.id)} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50" title="Xóa luật">
+                  <button type="button" onClick={() => askRemoveRule(route)} className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50" title="Xóa luật">
                     <Trash2 className="h-4 w-4" />
                   </button>
                 ) : null}
@@ -298,6 +333,7 @@ export function MaPaymentAccountsView() {
           </Card>
         </div>
       ) : null}
+      {confirm.dialog}
     </div>
   );
 }

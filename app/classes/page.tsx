@@ -1,5 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { setOpenParam } from "@/lib/open-param";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -46,7 +49,8 @@ export default function ClassesPage() {
   const [status, setStatus] = useState<ClassStatus | "all">("all");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  const searchParams = useSearchParams();
+  const [openId, setOpenId] = useState<string | null>(() => searchParams.get("open"));
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const today = localDayKey();
@@ -121,7 +125,7 @@ export default function ClassesPage() {
       {openId ? (
         <ClassDrawer
           classId={openId}
-          onClose={() => setOpenId(null)}
+          onClose={() => (setOpenId(null), setOpenParam(null))}
           maData={
             maMode
               ? {
@@ -168,7 +172,7 @@ export default function ClassesPage() {
                 <tr
                   key={c.id}
                   className="cursor-pointer border-t border-slate-100 hover:bg-[var(--brand-50)]"
-                  onClick={() => setOpenId(c.id)}
+                  onClick={() => { setOpenId(c.id); setOpenParam(c.id); }}
                 >
                   <td className="px-3 py-3">
                     <span className="font-semibold text-[var(--brand-600)]">#{c.index} · {c.day}</span>

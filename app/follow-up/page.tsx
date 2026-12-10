@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, Field, inputClass, inputClassInline } from "@/components/ui";
 import { addLead, addLeadTouch, assignLeads, convertLead, moveLead, savePromotion, setLeadReminder } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { canManagePromotions, canSeeContact } from "@/lib/access";
 import { db } from "@/lib/db";
 import { fill } from "@/lib/copy";
@@ -17,6 +18,7 @@ import { dayFromOffset, localDayKey, zaloHref } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import type { Lead, LeadStage, Student } from "@/types";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 function zaloSample(studio: string, template: string) {
   return fill(template, { studio });
@@ -79,19 +81,74 @@ export default function LeadsPage() {
   const open = leads.find((l) => l.id === openId) ?? null;
   const chosen = filtered.filter((l) => picked.includes(l.id));
 
+  const guard = useConfirmAction();
+
   function toggle(id: string) {
     setPicked((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
-  function sendZalo() {
-    for (const lead of chosen) {
-      const href = zaloHref(lead.phone);
-      if (href) window.open(href, "_blank", "noopener,noreferrer");
-      void addLeadTouch(lead.id, "zalo", zaloSample(settings?.name || t.brand, t.care.zaloText));
-    }
+  /** Mở Zalo + ghi tương tác: hỏi xác nhận trước (run chạy đồng bộ trong cùng click để không bị chặn popup). */
+  function askSendZalo() {
+    guard.ask(
+      {
+        title: `Gửi Zalo cho ${chosen.length} lead?`,
+        message: "Mở Zalo từng lead và ghi nhận đã liên hệ vào lịch sử.",
+        confirmLabel: t.care.zalo,
+      },
+      () => {
+        for (const lead of chosen) {
+          const href = zaloHref(lead.phone);
+          if (href) window.open(href, "_blank", "noopener,noreferrer");
+          void addLeadTouch(lead.id, "zalo", zaloSample(settings?.name || t.brand, t.care.zaloText));
+        }
+      },
+    );
+  }
+
+  function askAssign() {
+    const who = users.find((u) => u.id === assignTo)?.name ?? "";
+    guard.ask(
+      {
+        title: "Phân công lead?",
+        message: `${chosen.length} lead sẽ chuyển cho ${who || "người được chọn"}.`,
+        confirmLabel: t.care.assign,
+      },
+      () => assignLeads(chosen.map((l) => l.id), assignTo).then(() => setPicked([])),
+    );
+  }
+
+  function askMoveLead(id: string, stageId: string, stageLabel: string) {
+    const lead = filtered.find((l) => l.id === id);
+    guard.ask(
+      {
+        title: "Chuyển giai đoạn lead?",
+        message: `«${lead?.name ?? "Lead"}» → ${stageLabel}.`,
+        confirmLabel: "Chuyển",
+      },
+      () => moveLead(id, stageId as LeadStage),
+    );
+  }
+
+  function askAddLead(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim() || !phone.trim() || !me) return;
+    guard.ask(
+      {
+        title: "Thêm lead mới?",
+        message: `${name.trim()} · ${phone.trim()}${interest.trim() ? ` · quan tâm: ${interest.trim()}` : ""}. Lead sẽ được thêm vào danh sách follow-up.`,
+        confirmLabel: "Thêm lead",
+      },
+      () => addLead({ name, phone, interest, source: leadSource, ownerId: me.id }).then(() => {
+        setForm(false);
+        setName("");
+        setPhone("");
+        setInterest("");
+      }),
+    );
   }
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -137,15 +194,15 @@ export default function LeadsPage() {
             <option value="">{t.care.assignTo}</option>
             {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </select>
-          <Button variant="outline" disabled={!assignTo} onClick={() => void assignLeads(chosen.map((l) => l.id), assignTo).then(() => setPicked([]))}>{t.care.assign}</Button>
-          <Button variant="outline" onClick={sendZalo}>{t.care.zalo}</Button>
+          <Button variant="outline" disabled={!assignTo} onClick={askAssign}>{t.care.assign}</Button>
+          <Button variant="outline" onClick={askSendZalo}>{t.care.zalo}</Button>
         </div>
       ) : null}
 
       {mode === "kanban" ? (
         <div className="mt-4 flex gap-3 overflow-x-auto pb-2">
           {stages.map((col) => (
-            <section key={col.id} className="w-72 shrink-0 rounded-xl bg-slate-100/80 p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const id = e.dataTransfer.getData("text/plain"); if (id) void moveLead(id, col.id); }}>
+            <section key={col.id} className="w-72 shrink-0 rounded-xl bg-slate-100/80 p-2" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const id = e.dataTransfer.getData("text/plain"); if (id) askMoveLead(id, col.id, col.label); }}>
               <h2 className="px-2 py-2 text-sm font-semibold">{col.label}<span className="ml-2 text-slate-400">{filtered.filter((l) => l.stage === col.id).length}</span></h2>
               <ul className="space-y-2">
                 {filtered.filter((l) => l.stage === col.id).map((l) => {
@@ -208,11 +265,7 @@ export default function LeadsPage() {
 
       {form ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 sm:items-center">
-          <form className="w-full max-w-md rounded-xl bg-white p-4" onSubmit={(e) => {
-            e.preventDefault();
-            if (!name.trim() || !phone.trim() || !me) return;
-            void addLead({ name, phone, interest, source: leadSource, ownerId: me.id }).then(() => { setForm(false); setName(""); setPhone(""); setInterest(""); });
-          }}>
+          <form className="w-full max-w-md rounded-xl bg-white p-4" onSubmit={askAddLead}>
             <h2 className="text-lg font-bold">Thêm lead</h2>
             <div className="mt-3 space-y-3">
               <Field label="Tên"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} /></Field>
@@ -228,6 +281,8 @@ export default function LeadsPage() {
         </div>
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }
 
@@ -263,6 +318,7 @@ function birthdayCode(name: string, day: string) {
 }
 
 function BirthdayReminders() {
+  const guard = useConfirmAction();
   const { t } = useI18n();
   const me = useAuthStore((s) => s.user);
   const { branchId } = useStudioBranch();
@@ -289,7 +345,6 @@ function BirthdayReminders() {
   } | null>(null);
   const [shown, setShown] = useState<Record<string, { promoName: string; code: string; percent: string; startDay: string; endDay: string }>>({});
   const [care, setCare] = useState<Record<string, { zalo: boolean; code: boolean }>>({});
-  const [shareNote, setShareNote] = useState("");
   const [shareDraft, setShareDraft] = useState<SharePreviewInput | null>(null);
   const [pendingCare, setPendingCare] = useState<{ studentId: string; kind: "zalo" | "code" } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -313,7 +368,6 @@ function BirthdayReminders() {
   function openPreview(student: Student, day: string) {
     setError("");
     setCreated(null);
-    setShareNote("");
     setCopied(false);
     setDraft({
       studentId: student.id,
@@ -329,6 +383,18 @@ function BirthdayReminders() {
     if (!draft?.code.trim()) return;
     await navigator.clipboard.writeText(draft.code.trim().toUpperCase());
     setCopied(true);
+  }
+
+  function askSaveDraft() {
+    if (!draft || !canSave) return;
+    guard.ask(
+      {
+        title: "Tạo mã khuyến mãi cho học viên?",
+        message: `${draft.code.trim().toUpperCase()} · giảm ${Math.round(Number(draft.percent))}% · ${draft.startDay} → ${draft.endDay}.`,
+        confirmLabel: "Tạo mã",
+      },
+      saveDraft,
+    );
   }
 
   async function saveDraft() {
@@ -361,10 +427,7 @@ function BirthdayReminders() {
       percent: t.promo.needPercent,
       codes: t.promo.needCodes,
     };
-    if (code) {
-      setError(message[code] || code);
-      return;
-    }
+    if (code) throw new Error(message[code] || code);
     const student = students.find((row) => row.id === draft.studentId);
     const saved = {
       studentId: draft.studentId,
@@ -388,7 +451,6 @@ function BirthdayReminders() {
       },
     }));
     setDraft(null);
-    setShareNote("");
   }
 
   function openShareCreated() {
@@ -441,12 +503,13 @@ function BirthdayReminders() {
   }
 
   function onShareDone(result: "shared" | "copied") {
-    setShareNote(result === "copied" ? t.care.shareCopied : t.care.shareOpened);
+    notifySuccess(result === "copied" ? t.care.shareCopied : t.care.shareOpened);
     if (pendingCare) markCare(pendingCare.studentId, pendingCare.kind);
     setPendingCare(null);
   }
 
   return (
+    <>
     <section className="mt-4" aria-labelledby="care-remind-heading">
       <h2 id="care-remind-heading" className="text-base font-bold">{t.care.remindTitle}</h2>
       {([
@@ -501,7 +564,6 @@ function BirthdayReminders() {
       {created ? (
         <CreatedPromoModal
           created={created}
-          shareNote={shareNote}
           onClose={() => setCreated(null)}
           onShare={openShareCreated}
         />
@@ -516,7 +578,7 @@ function BirthdayReminders() {
           onClose={() => setDraft(null)}
           onCopy={() => void copyDraft()}
           onChange={setDraft}
-          onSave={() => void saveDraft()}
+          onSave={askSaveDraft}
         />
       ) : null}
       <SharePreviewDialog
@@ -529,12 +591,13 @@ function BirthdayReminders() {
         onDone={onShareDone}
       />
     </section>
+    {guard.dialog}
+    </>
   );
 }
 
 function CreatedPromoModal({
   created,
-  shareNote,
   onClose,
   onShare,
 }: {
@@ -545,7 +608,6 @@ function CreatedPromoModal({
     startDay: string;
     endDay: string;
   };
-  shareNote: string;
   onClose: () => void;
   onShare: () => void;
 }) {
@@ -566,7 +628,6 @@ function CreatedPromoModal({
         <dt className="text-slate-500">{t.care.toDay}</dt>
         <dd className="text-right"><time dateTime={created.endDay}>{created.endDay}</time></dd>
       </dl>
-      {shareNote ? <p className="mt-3 text-sm text-green-800">{shareNote}</p> : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={requestClose}>{t.common.close}</Button>
         <Button type="button" onClick={onShare}>{t.care.shareZalo}</Button>
@@ -661,11 +722,12 @@ function LeadDrawer({
   const [nextAction, setNextAction] = useState(lead.nextAction ?? "");
   const [reminderDay, setReminderDay] = useState(lead.reminderDay ?? "");
   const [branchId, setBranchId] = useState(branches[0]?.id ?? "");
-  const [error, setError] = useState("");
   const owner = users.find((u) => u.id === lead.ownerId)?.name ?? "—";
   const { leaving, requestClose } = useOverlayClose(onClose);
+  const guard = useConfirmAction();
 
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close} panelClassName="max-w-md overflow-y-auto bg-white p-5">
         <p className="text-xs text-slate-400">{t.care.source} {lead.source}</p>
         <h2 className="mt-1 crm-page-title">{lead.name}</h2>
@@ -675,7 +737,18 @@ function LeadDrawer({
         {isCold(lead) ? <p className="mt-2 text-sm font-semibold text-amber-700">{t.care.coldLong}</p> : null}
         <label className="mt-4 block text-sm">
           <span className="text-slate-500">{t.common.status}</span>
-          <select className={`${inputClass} mt-1`} value={lead.stage} onChange={(e) => void moveLead(lead.id, e.target.value as LeadStage)}>
+          <select
+            className={`${inputClass} mt-1`}
+            value={lead.stage}
+            onChange={(e) => {
+              const next = e.target.value as LeadStage;
+              const label = stages.find((x) => x.id === next)?.label ?? next;
+              guard.ask(
+                { title: "Chuyển giai đoạn lead?", message: `«${lead.name}» → ${label}.`, confirmLabel: "Chuyển" },
+                () => moveLead(lead.id, next),
+              );
+            }}
+          >
             {stages.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </label>
@@ -687,16 +760,47 @@ function LeadDrawer({
                 <select className={`${inputClass} mt-2`} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
                   {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
-                <Button className="mt-2 min-h-12 w-full" onClick={() => void convertLead(lead.id, branchId).then(setError)}>{t.care.convert}</Button>
+                <Button
+                  className="mt-2 min-h-12 w-full"
+                  onClick={() =>
+                    guard.ask(
+                      {
+                        title: "Chuyển lead thành học viên?",
+                        message: `«${lead.name}» sẽ được chuyển thành học viên ở chi nhánh «${branches.find((b) => b.id === branchId)?.name ?? "đã chọn"}».`,
+                        confirmLabel: t.care.convert,
+                      },
+                      async () => {
+                        const res = await convertLead(lead.id, branchId);
+                        if (res) throw new Error(res);
+                      },
+                    )
+                  }
+                >
+                  {t.care.convert}
+                </Button>
               </>
             )}
-            {error ? <p className="mt-2 text-sm text-rose-700">{error}</p> : null}
           </div>
         ) : null}
         <h3 className="mt-5 text-sm font-semibold">{t.care.next}</h3>
         <input className={`${inputClass} mt-2`} placeholder={t.care.nextPlaceholder} value={nextAction} onChange={(e) => setNextAction(e.target.value)} />
         <input className={`${inputClass} mt-2`} type="date" value={reminderDay} onChange={(e) => setReminderDay(e.target.value)} aria-label={t.care.reminderDay} />
-        <Button className="mt-2" variant="outline" onClick={() => void setLeadReminder(lead.id, nextAction, reminderDay)}>{t.care.saveReminder}</Button>
+        <Button
+          className="mt-2"
+          variant="outline"
+          onClick={() =>
+            guard.ask(
+              {
+                title: "Lưu nhắc việc?",
+                message: `Việc tiếp theo: ${nextAction.trim() || "—"} · nhắc ngày ${reminderDay || "—"}.`,
+                confirmLabel: t.care.saveReminder,
+              },
+              () => setLeadReminder(lead.id, nextAction, reminderDay),
+            )
+          }
+        >
+          {t.care.saveReminder}
+        </Button>
         <h3 className="mt-5 text-sm font-semibold">{t.care.addTouch}</h3>
         <div className="mt-2 flex gap-2">
           {(["call", "zalo", "note"] as const).map((item) => (
@@ -706,7 +810,25 @@ function LeadDrawer({
           ))}
         </div>
         <textarea className={`${inputClass} mt-2 min-h-20`} value={text} onChange={(e) => setText(e.target.value)} />
-        <Button className="mt-2" variant="outline" onClick={() => { void addLeadTouch(lead.id, kind, text); setText(""); }}>{t.care.write}</Button>
+        <Button
+          className="mt-2"
+          variant="outline"
+          onClick={() =>
+            guard.ask(
+              {
+                title: "Ghi nhận tương tác?",
+                message: `${kind === "call" ? t.care.call : kind === "zalo" ? "Zalo" : t.care.note}: ${text.trim() || "(không có nội dung)"}`,
+                confirmLabel: t.care.write,
+              },
+              async () => {
+                await addLeadTouch(lead.id, kind, text);
+                setText("");
+              },
+            )
+          }
+        >
+          {t.care.write}
+        </Button>
         <h3 className="mt-5 text-sm font-semibold">{t.care.timeline}</h3>
         <ol className="mt-2 space-y-3">
           {[...lead.activities].reverse().map((a, i) => (
@@ -718,5 +840,7 @@ function LeadDrawer({
         </ol>
         <p className="mt-4 text-xs text-slate-400">{t.common.today} {localDayKey()}</p>
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }

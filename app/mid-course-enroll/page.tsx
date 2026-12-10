@@ -8,6 +8,7 @@ import { PromotionPicker } from "@/components/promotion-picker";
 import { Button, ctaOutline, ctaPrimary, inputClass } from "@/components/ui";
 import { canSeeMoney, isMaStudioMode } from "@/lib/access";
 import { createStudent, enrollMidCourse } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -17,6 +18,7 @@ import { nextJoinSession, proratedFee, sessionsLeftInCourse } from "@/lib/schedu
 import { formatVnd } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 export default function MidEnrollPage() {
   if (isMaStudioMode()) return <MaMidCourseEnrollView />;
@@ -25,6 +27,7 @@ export default function MidEnrollPage() {
 
 function DemoMidEnrollPage() {
   const { lang, t } = useI18n();
+  const guard = useConfirmAction();
   const steps = [t.enroll.stepStudent, t.enroll.stepCourse, t.enroll.stepCalc, t.enroll.stepConfirm];
   const seeMoney = canSeeMoney(useAuthStore((s) => s.user?.role));
   const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
@@ -85,19 +88,33 @@ function DemoMidEnrollPage() {
     return `${s.name} ${s.phone}`.toLowerCase().includes(q.trim().toLowerCase());
   });
 
+  /** Tạo học viên mới ở bước 1: hỏi xác nhận, thành công thì sang bước 2. */
+  function askCreateStudent() {
+    guard.ask(
+      {
+        title: "Tạo học viên mới?",
+        message: `${draft.name.trim()}${draft.phone.trim() ? ` · ${draft.phone.trim()}` : ""}`,
+        confirmLabel: t.enroll.create,
+      },
+      async () => {
+        setBusy(true);
+        const result = await createStudent(draft);
+        setBusy(false);
+        if (result.error || !result.id) throw new Error(result.error || "Không tạo được học viên.");
+        setStudentId(result.id);
+        setCreating(false);
+        setError("");
+        setStep(2);
+      },
+    );
+  }
+
   async function nextStep() {
     setError("");
     if (step === 1) {
       if (creating) {
-        setBusy(true);
-        const result = await createStudent(draft);
-        setBusy(false);
-        if (result.error || !result.id) {
-          setError(result.error || "Không tạo được học viên.");
-          return;
-        }
-        setStudentId(result.id);
-        setCreating(false);
+        askCreateStudent();
+        return;
       } else if (!studentId) {
         setError("Chọn học viên hoặc tạo mới.");
         return;
@@ -126,6 +143,18 @@ function DemoMidEnrollPage() {
     setStep((n) => Math.min(4, n + 1));
   }
 
+  function askConfirm() {
+    if (!studentId || !packageId || !classId) return;
+    guard.ask(
+      {
+        title: "Xác nhận ghi danh giữa khóa?",
+        message: `«${student?.name ?? ""}» → ${picked?.course.name ?? ""}${picked ? ` · ${picked.granted} buổi` : ""}`,
+        confirmLabel: t.enroll.confirm,
+      },
+      confirm,
+    );
+  }
+
   async function confirm() {
     if (!studentId || !packageId || !classId) return;
     setBusy(true);
@@ -137,15 +166,15 @@ function DemoMidEnrollPage() {
       codes: splitCodes(promoCodes),
     });
     setBusy(false);
-    if (err) {
-      setError(err);
-      return;
-    }
-    setDone(picked ? t.enroll.doneWithSessions.replace("{n}", String(picked.granted)) : t.enroll.done);
+    if (err) throw new Error(err);
+    const doneText = picked ? t.enroll.doneWithSessions.replace("{n}", String(picked.granted)) : t.enroll.done;
+    setDone(doneText);
+    notifySuccess(doneText);
     setError("");
   }
 
   return (
+    <>
     <div className="mx-auto max-w-3xl">
       <h1 className="crm-page-title">{t.enroll.title}</h1>
       <p className="crm-lead mt-1">{t.enroll.ruleBanner}</p>
@@ -165,7 +194,6 @@ function DemoMidEnrollPage() {
         })}
       </ol>
       {error ? <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p> : null}
-      {done ? <p className="mt-3 rounded-xl bg-green-50 px-3 py-2 text-sm text-green-800">{done}</p> : null}
 
       {step === 1 && !done ? (
         <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
@@ -314,10 +342,12 @@ function DemoMidEnrollPage() {
           {step < 4 ? (
             <Button className="min-h-12" disabled={busy} onClick={() => void nextStep()}>{t.common.next}</Button>
           ) : (
-            <Button className="min-h-12" disabled={busy} onClick={() => void confirm()}>{t.enroll.confirm}</Button>
+            <Button className="min-h-12" disabled={busy} onClick={askConfirm}>{t.enroll.confirm}</Button>
           )}
         </div>
       )}
     </div>
+    {guard.dialog}
+    </>
   );
 }

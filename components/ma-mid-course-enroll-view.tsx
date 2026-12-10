@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
+import { useConfirmAction } from "@/components/confirm-action";
 import { canSellSubscription } from "@/lib/access";
 import { fetchMaSkus, type MaSku } from "@/lib/api/crm-skus";
 import { apiCreateStudent, fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
@@ -12,8 +14,10 @@ import { useI18n } from "@/lib/i18n";
 import { canJoinAtSession, levelLabel } from "@/lib/rules";
 import { nextJoinSession, sessionsLeftInCourse } from "@/lib/schedule";
 import { formatVnd } from "@/lib/utils";
+import { StudentQuickPicker } from "@/components/student-quick-picker";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 function errorText(e: unknown) {
   return e instanceof Error ? e.message : "Lỗi không xác định";
@@ -27,9 +31,12 @@ export function MaMidCourseEnrollView() {
   const { branchId } = useStudioBranch();
   const { courses, classes, branches } = useMaCatalogData();
 
+  const searchParams = useSearchParams();
+  const initialStudentId = (searchParams.get("student") || "").trim();
+
   const [students, setStudents] = useState<MaStudent[]>([]);
   const [skus, setSkus] = useState<MaSku[]>([]);
-  const [studentId, setStudentId] = useState("");
+  const [studentId, setStudentId] = useState(initialStudentId);
   const [creatingStudent, setCreatingStudent] = useState(false);
   const [newName, setNewName] = useState("");
   const [newPhone, setNewPhone] = useState("");
@@ -39,6 +46,7 @@ export function MaMidCourseEnrollView() {
   const [promoName, setPromoName] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const confirm = useConfirmAction();
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
 
@@ -111,28 +119,36 @@ export function MaMidCourseEnrollView() {
                   type="button"
                   disabled={busy || !newName.trim()}
                   onClick={() => {
-                    setBusy(true);
-                    setError("");
-                    apiCreateStudent({
-                      name: newName,
-                      phone: newPhone,
-                      email: "",
-                      branchId: branchId !== "all" ? branchId : branches[0]?.id ?? "",
-                      level: "begin",
-                      status: "active",
-                      parentName: "",
-                      parentPhone: "",
-                      note: "",
-                    })
-                      .then(async (created) => {
-                        setNewName("");
-                        setNewPhone("");
-                        setCreatingStudent(false);
-                        await reload();
-                        setStudentId(created.id);
-                      })
-                      .catch((e) => setError(errorText(e)))
-                      .finally(() => setBusy(false));
+                    confirm.ask(
+                      {
+                        title: "Tạo học viên mới?",
+                        message: `${newName.trim()}${newPhone.trim() ? ` · ${newPhone.trim()}` : ""}. Học viên sẽ được thêm vào danh sách và chọn sẵn để ghi danh.`,
+                        confirmLabel: "Tạo học viên",
+                      },
+                      async () => {
+                        setBusy(true);
+                        try {
+                          const created = await apiCreateStudent({
+                            name: newName,
+                            phone: newPhone,
+                            email: "",
+                            branchId: branchId !== "all" ? branchId : branches[0]?.id ?? "",
+                            level: "begin",
+                            status: "active",
+                            parentName: "",
+                            parentPhone: "",
+                            note: "",
+                          });
+                          setNewName("");
+                          setNewPhone("");
+                          setCreatingStudent(false);
+                          await reload();
+                          setStudentId(created.id);
+                        } finally {
+                          setBusy(false);
+                        }
+                      },
+                    );
                   }}
                 >
                   Lưu học viên
@@ -140,12 +156,7 @@ export function MaMidCourseEnrollView() {
               </div>
             ) : (
               <div className="mt-3 max-w-md">
-                <select className={inputClass} value={studentId} onChange={(e) => setStudentId(e.target.value)}>
-                  <option value="">Chọn học viên…</option>
-                  {students.map((st) => (
-                    <option key={st.id} value={st.id}>{st.name} ({st.code})</option>
-                  ))}
-                </select>
+                <StudentQuickPicker students={students} value={studentId} onChange={setStudentId} />
               </div>
             )}
           </Card>
@@ -227,31 +238,41 @@ export function MaMidCourseEnrollView() {
                 type="button"
                 disabled={busy || !studentId || !courseId || !skuId}
                 onClick={() => {
-                  setBusy(true);
-                  setError("");
-                  setDone("");
-                  apiEnrollMidCourse({
-                    studentId,
-                    courseId,
-                    skuId,
-                    discountAmount: discountNum,
-                    promotionName: promoName,
-                    note,
-                  })
-                    .then((res) => {
-                      setDone(
-                        `Đã ghi danh giữa khóa thành công (${res.grantedSessions} buổi · ${formatVnd(res.subscription.finalPrice)}).`,
-                      );
-                      setDiscount("");
-                      setPromoName("");
-                      setNote("");
-                    })
-                    .catch((e) => setError(errorText(e)))
-                    .finally(() => setBusy(false));
+                  const who = students.find((st) => st.id === studentId)?.name ?? "";
+                  confirm.ask(
+                    {
+                      title: "Xác nhận ghi danh giữa khóa?",
+                      message: `${who ? `${who} · ` : ""}${picked?.course.name ?? "khóa đã chọn"} · ${sku?.name ?? ""} · ${picked?.granted ?? 0} buổi · thanh toán ${formatVnd(payable)}. Gói sẽ được ghi vào Subscription của học viên.`,
+                      confirmLabel: "Ghi danh",
+                    },
+                    async () => {
+                      setBusy(true);
+                      setDone("");
+                      try {
+                        const res = await apiEnrollMidCourse({
+                          studentId,
+                          courseId,
+                          skuId,
+                          discountAmount: discountNum,
+                          promotionName: promoName,
+                          note,
+                        });
+                        const doneText = `Đã ghi danh giữa khóa thành công (${res.grantedSessions} buổi · ${formatVnd(res.subscription.finalPrice)}).`;
+                        setDone(doneText);
+                        notifySuccess(doneText);
+                        setDiscount("");
+                        setPromoName("");
+                        setNote("");
+                      } finally {
+                        setBusy(false);
+                      }
+                    },
+                  );
                 }}
               >
                 Xác nhận ghi danh giữa khóa · {formatVnd(payable)}
               </Button>
+              {confirm.dialog}
               {done ? (
                 <Link href="/subscriptions" className="text-sm font-semibold text-[var(--brand-600)] hover:underline">
                   Xem danh sách Subscription →
@@ -259,7 +280,6 @@ export function MaMidCourseEnrollView() {
               ) : null}
             </div>
             {error ? <p className="mt-3 text-sm text-rose-700">{error}</p> : null}
-            {done ? <p className="mt-3 text-sm text-green-800">{done}</p> : null}
           </Card>
         </div>
       )}

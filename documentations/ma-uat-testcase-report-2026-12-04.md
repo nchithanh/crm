@@ -135,13 +135,19 @@ Quan hệ trung tâm: **Attendance** ghi trên **Class** cho **Student**, trừ 
 
 | TC-ID | Mục tiêu | Precondition | Bước | Entity / quan hệ | Expected | Negative | KQ | Ghi chú |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| UAT-HLD-01 | Xin bảo lưu | HV active + sub course (gói < 3 tháng) | Reception `POST /holds` | `holds.student_id`; `needs_package=true` | 201 `pending`; credits/pack_name từ gói course | HV `paused` không xin được | | |
-| UAT-HLD-02 | Một phiếu mở / HV | Đã có pending/approved | Xin phiếu 2 | Unique open hold | 422 | — | | |
-| UAT-HLD-03 | Duyệt thiếu gói hold | `needs_package` chưa có SKU hold active | Owner approve | `holds` ↔ `subscriptions` kind=hold | 422 | Bán SKU hold rồi approve → `approved` | | |
-| UAT-HLD-04 | Duyệt đủ điều kiện | Có hold package | Approve | status `approved` | `has_hold_package=true` | Reception approve → 403 | | |
+| UAT-HLD-01 | Xin bảo lưu | HV active + sub course + **gói bảo lưu còn hạn** (mọi thời hạn gói khóa) | Reception `POST /holds` | `holds.student_id`; `needs_package=true` | 201 `pending`; credits/pack_name từ gói course | HV `paused` → 422; không có gói bảo lưu → 422 (UAT-HLD-08) | | |
+| UAT-HLD-02 | Một phiếu mở / HV | Đã có pending, hoặc approved chưa qua `to_day` | Xin phiếu 2 | Unique open hold | 422 | Approved đã qua `to_day` không chặn (UAT-HLD-12) | | |
+| UAT-HLD-03 | Duyệt khi gói bảo lưu hết hạn | Phiếu pending; gói bảo lưu hết hạn sau khi xin | Owner approve | `holds` ↔ `subscriptions` kind=hold `end_day` | 422; phiếu vẫn `pending` | Gia hạn gói → approve 200 | | |
+| UAT-HLD-04 | Duyệt đủ điều kiện | Có gói bảo lưu còn hạn | Approve | status `approved` | `has_hold_package=true` | Reception approve → 403 | | |
 | UAT-HLD-05 | Từ chối | Pending | Reject + lý do | status `rejected` | Bắt buộc reason | Reject không lý do → 422 | | |
 | UAT-HLD-06 | Kết thúc sớm | Approved | Boss/owner `…/end` | status `done` | Điểm danh lại được | Reception end → 403 | | |
 | UAT-HLD-07 | RBAC list | Teacher / marketing | `GET /holds` | — | 403 (chỉ boss/owner/reception đọc) | — | | |
+| UAT-HLD-08 | Bắt buộc gói bảo lưu mọi thời hạn | HV gói khóa 1 tháng **và** HV gói khóa 6 tháng, chưa mua gói bảo lưu | Reception `POST /holds` | `holds` không tạo | 422 cho cả hai | Sau khi bán gói bảo lưu còn hạn → 201 cho cả hai | | |
+| UAT-HLD-09 | Gói bảo lưu hết hạn / đã hủy | HV chỉ có gói bảo lưu `end_day` đã qua, hoặc đã cancel | Reception `POST /holds` | — | 422 | Gói còn hạn → 201 | | |
+| UAT-HLD-10 | Đang bảo lưu chặn học | Phiếu approved, ngày hôm nay trong `[from,to]` | Mark present; xem roster; xem HV; xin phiếu 2 | `attendance`; `v_student_states` | Điểm danh 422; `on_hold=true`; `computed_status=hold`; phiếu 2 → 422 | — | | |
+| UAT-HLD-11 | Kết thúc sớm rồi học lại | UAT-HLD-10 + owner `…/end` | Mark present; xem HV; xin đợt mới | `holds` → `done` | Điểm danh OK; `computed_status=active`; xin đợt mới 201 (gói còn hạn) | Reception end → 403 | | |
+| UAT-HLD-12 | Hết hạn tự nhiên rồi bảo lưu tiếp | Phiếu approved, `to_day` đã qua; gói bảo lưu còn hạn | Mark present; xin đợt mới; duyệt; kết thúc; hết hạn gói bảo lưu; xin đợt tiếp | `holds`; `subscriptions` | Điểm danh OK; phiếu cũ không chặn đợt mới; sau khi gói bảo lưu hết hạn → xin 422 | Gói hết hạn → 422 | | |
+| UAT-HLD-13 | Từ chối rồi xin lại | Phiếu pending | Reject có lý do → xin lại | `holds` `rejected` | Xin lại 201 | Reject không lý do → 422 | | |
 
 ---
 
@@ -234,7 +240,7 @@ Dùng một bộ dữ liệu `[UAT]` để lần theo quan hệ trên UI + API.
 | Student | ✓ | ✓ + mask | ✓ | hard/soft | Subscription, Hold, Installment, Attendance |
 | Subscription | bán / mid | ✓ | cancel | — | Snapshot SKU; trừ buổi; finance optional |
 | Attendance | mark | roster | switch/clear | — | Class + Student + Subscription + Hold |
-| Hold | request | ✓ | approve/reject/end | — | Student; SKU hold nếu needs_package |
+| Hold | request | ✓ | approve/reject/end | — | Student; SKU hold còn hạn bắt buộc (mọi phiếu) |
 | RoomBooking | ✓ | ✓ | status | — | Room + time conflict |
 | Installment | ✓ | ✓ | void | — | Student / Subscription |
 | Payment | ✓ | ✓ | — | — | Installment; Account/Route |
@@ -276,7 +282,7 @@ Map theo **§1–§10** và **TC-ID**. Lượt đầy đủ: browser FE (`:3014`
 | §3 | SKU / Sub / Student | **PASS** | SKU-01…07 + soft HV |
 | §4 | Mid-course | **PASS** | MCE-01…04 (RBAC 403 teacher/marketing) |
 | §5 | Attendance | **PASS*** | ATT-01/02/04…10; **ATT-03 BLOCKED** |
-| §6 | Hold | **PASS** | HLD-01…07 |
+| §6 | Hold | **PASS (PHPUnit)** | HLD-08…13 PASS (`CrmHoldTest`); HLD-01/03 PASS theo spec cũ, cần chạy lại trên prod |
 | §7 | RoomBooking | **PASS** | RBK-01…05 (+ adjacent 20–21) |
 | §8 | Finance | **PASS** | FIN-01…08 |
 | §9 | Shoot + Access | **PASS** | SHT-01…07 (matrix bật/tắt + restore) |
@@ -348,13 +354,19 @@ Map theo **§1–§10** và **TC-ID**. Lượt đầy đủ: browser FE (`:3014`
 
 | TC-ID | KQ | Ghi chú |
 | --- | --- | --- |
-| UAT-HLD-01 | **PASS** | Xin bảo lưu pending (UI + API) |
+| UAT-HLD-01 | **PASS (spec cũ)** | Xin bảo lưu pending (UI + API). Spec 2026-12-10 đổi: cần gói bảo lưu còn hạn; chạy lại trên prod. |
 | UAT-HLD-02 | **PASS** | Phiếu 2 khi đang mở → 422 «Đã có phiếu bảo lưu đang mở» |
-| UAT-HLD-03 | **PASS** | UI/API: cần gói hold khi khóa ngắn |
+| UAT-HLD-03 | **PASS (spec cũ)** | UI/API: cần gói hold khi khóa ngắn. Spec 2026-12-10: cần gói hold cho mọi thời hạn; chạy lại trên prod. |
 | UAT-HLD-04 | **PASS** | Approve → approved |
 | UAT-HLD-05 | **PASS** | Reject thiếu `reject_reason` → 422; có lý do → `rejected` |
 | UAT-HLD-06 | **PASS** | End sớm → done |
 | UAT-HLD-07 | **PASS** | teacher + marketing `GET /holds` → **403** |
+| UAT-HLD-08 | **PASS (PHPUnit)** | `CrmHoldTest::test_request_requires_live_hold_package_for_any_course_length` |
+| UAT-HLD-09 | **PASS (PHPUnit)** | `CrmHoldTest::test_expired_or_cancelled_hold_package_blocks_request` |
+| UAT-HLD-10 | **PASS (PHPUnit)** | `CrmHoldTest::test_approved_hold_freezes_attendance_and_student_state_until_end` |
+| UAT-HLD-11 | **PASS (PHPUnit)** | `CrmHoldTest::test_end_early_reopens_attendance_and_allows_next_hold` |
+| UAT-HLD-12 | **PASS (PHPUnit)** | `CrmHoldTest::test_natural_expiry_reopens_attendance_then_next_hold_needs_live_package` |
+| UAT-HLD-13 | **PASS (PHPUnit)** | `CrmHoldTest::test_open_hold_blocks_second_request_and_rejection_reopens_it` (+ RBAC/validation: `test_rbac_validation_and_paused_students`) |
 
 #### §7 RoomBooking
 
@@ -524,3 +536,53 @@ Map theo **§1–§10** và **TC-ID**. Lượt đầy đủ: browser FE (`:3014`
 | --- | --- | --- | --- |
 | UAT-BUG-05 | Blocker → fixed | `StaffWriteRequest` / `StaffUpdateRequest` `Rule::in(CREATABLE_ROLES)` chặn slug custom | ✅ Đổi sang `CrmRoleGate::isAssignable` |
 
+
+---
+
+## 17. Kết quả test — 2026-12-10 · Custom role · Lịch quay gắn khóa · Thông báo
+
+| Trường | Giá trị |
+| --- | --- |
+| **Phạm vi** | UAT production (role + staff + lịch quay); test tự động + smoke API local (thông báo) |
+| **Ràng buộc prod** | Chỉ tạo/sửa data tiền tố **`[DOLPHIN]`**; không đụng data sẵn có |
+| **Tester** | Agent (browser đang mở cho prod; PHPUnit + curl cho local) |
+
+### 17.1 UAT production
+
+| TC-ID | KQ | Ghi chú |
+| --- | --- | --- |
+| UAT-ACC-02 | **PASS** | Tạo role `[DOLPHIN] CTV Media` trên `/settings/access` |
+| UAT-ACC-03 | **PASS** | Staff `dolphin_uat_ctv` gán role `[DOLPHIN] CTV Media`; dropdown Staff có option |
+| UAT-SHT-08 | **PASS** | Dòng lịch quay `[DOLPHIN]` gắn khóa CRM; response có khóa; link khóa hiển thị |
+
+Dữ liệu `[DOLPHIN]` mới: role `[DOLPHIN] CTV Media` · staff `dolphin_uat_ctv` · 1 dòng shoot có `course_id`. Không xóa được qua UI trong lượt này — dọn khi cần.
+
+### 17.2 Test tự động local (org `crm-madance`, BE branch `feat/crm-notifications`)
+
+| Bộ test | Kết quả | Ghi chú |
+| --- | --- | --- |
+| `CrmNotificationTest` | **7/7 PASS** | Danh sách rỗng và unread = 0 · tạo cho chính mình tăng unread · notify người khác (riêng tư) · đánh dấu đọc / đọc tất cả · không đọc được thông báo người khác (404) · validation 422 · chưa đăng nhập 401 |
+| `CrmCustomRoleTest` | **PASS** | Sửa key login `token` → `access_token` (2 test trước đó lỗi 401) |
+| `CrmShootScheduleTest` | **PASS** | 1 skipped có sẵn từ trước |
+
+### 17.3 Smoke API thông báo (local)
+
+| Bước | Kết quả |
+| --- | --- |
+| `GET /notifications` (trước) | 200 · rỗng · unread 0 |
+| `POST /notifications` (`kind=task`, có `link=/tasks`) | 201 · `read=false` |
+| `GET /notifications/unread-count` | 1 |
+| `POST /notifications/read-all` | updated 1 · unread 0 |
+| `POST /notifications` với `link=https://…` | **422** |
+| Không có token | **401** |
+
+### 17.4 Test giao diện thông báo trên trình duyệt (local `http://localhost:3014`, tài khoản `boss`)
+
+| Bước | Kết quả |
+| --- | --- |
+| Tạo 2 thông báo `[DOLPHIN]` (1 có `link=/tasks`, 1 không link) | Badge đỏ trên chuông hiện **`2`** (`aria-label="Thông báo · 2 thông báo chưa đọc"`) |
+| Bấm chuông header | Mở popover danh sách 3 mục (2 chưa đọc có chấm tím + nền tint, 1 đã đọc) + nút **Đọc tất cả** |
+| Bấm mục `[DOLPHIN] Test có link` | Đánh dấu đã đọc, badge giảm còn **`1`**, điều hướng sang `/tasks` |
+| Bấm **Đọc tất cả** | Badge biến mất (`aria-label="Thông báo"`), nút **Đọc tất cả** ẩn |
+
+Dữ liệu local còn lại trên `crm-madance`: 3 thông báo `[DOLPHIN]` (đều đã đọc).

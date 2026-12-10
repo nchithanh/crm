@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Button, Card, ctaOutline, inputClass } from "@/components/ui";
 import {
   apiCreateInstallment,
@@ -21,42 +22,45 @@ export function MaReceivableCreate({ onCreated }: { onCreated: () => void }) {
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const confirm = useConfirmAction();
 
   useEffect(() => {
     if (!open) return;
     void fetchMaStudents().then(setStudents).catch(() => setStudents([]));
   }, [open]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const save = async () => {
+    const chosen = students.find((s) => s.id === studentId);
+    await apiCreateInstallment({
+      studentId: studentId || undefined,
+      studentName: chosen?.name || studentName,
+      branchId: branchId === "all" ? undefined : branchId,
+      title,
+      amount: Math.trunc(Number(amount) || 0),
+      dueDate: dueDate || undefined,
+      note,
+    });
+    setOpen(false);
+    setStudentId("");
+    setStudentName("");
+    setTitle("");
+    setAmount("");
+    setDueDate("");
+    setNote("");
+    onCreated();
+  };
+
+  const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    setSaving(true);
-    setError("");
-    try {
-      const chosen = students.find((s) => s.id === studentId);
-      await apiCreateInstallment({
-        studentId: studentId || undefined,
-        studentName: chosen?.name || studentName,
-        branchId: branchId === "all" ? undefined : branchId,
-        title,
-        amount: Math.trunc(Number(amount) || 0),
-        dueDate: dueDate || undefined,
-        note,
-      });
-      setOpen(false);
-      setStudentId("");
-      setStudentName("");
-      setTitle("");
-      setAmount("");
-      setDueDate("");
-      setNote("");
-      onCreated();
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Không tạo được khoản phải thu.");
-    } finally {
-      setSaving(false);
-    }
+    const who = students.find((st) => st.id === studentId)?.name || studentName;
+    confirm.ask(
+      {
+        title: "Tạo khoản phải thu?",
+        message: `${who.trim() || "Học viên"} · ${title.trim()} · ${Math.trunc(Number(amount) || 0).toLocaleString("vi-VN")}đ${dueDate ? ` · hạn ${dueDate}` : ""}. Khoản này sẽ xuất hiện trong Công nợ.`,
+        confirmLabel: "Tạo khoản thu",
+      },
+      save,
+    );
   };
 
   return (
@@ -116,16 +120,14 @@ export function MaReceivableCreate({ onCreated }: { onCreated: () => void }) {
                 <label className="mb-1 block text-xs font-medium text-slate-700">Ghi chú</label>
                 <input type="text" value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
               </div>
-              {error ? <p className="text-xs font-medium text-rose-600">{error}</p> : null}
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setOpen(false)} className={ctaOutline}>
                   Đóng
                 </button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? "Đang lưu..." : "Tạo khoản thu"}
-                </Button>
+                <Button type="submit">Tạo khoản thu</Button>
               </div>
             </form>
+            {confirm.dialog}
           </Card>
         </div>
       ) : null}
@@ -133,26 +135,33 @@ export function MaReceivableCreate({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-/** Hủy khoản chưa thu (chỉ MA, khi chưa có phiếu thu). */
-export function MaVoidInstallmentButton({ id, paid, onVoided }: { id: string; paid: number; onVoided: () => void }) {
-  const [busy, setBusy] = useState(false);
+/** Hủy khoản chưa thu (chỉ MA, khi chưa có phiếu thu). Hỏi xác nhận trước khi void. */
+export function MaVoidInstallmentButton({ id, paid, title, onVoided }: { id: string; paid: number; title?: string; onVoided: () => void }) {
+  const confirm = useConfirmAction();
   if (paid > 0) return null;
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          await apiVoidInstallment(id);
-          onVoided();
-        } finally {
-          setBusy(false);
+    <>
+      <button
+        type="button"
+        onClick={() =>
+          confirm.ask(
+            {
+              title: "Hủy khoản phải thu?",
+              message: `${title ? `«${title}» ` : ""}sẽ chuyển sang Đã hủy và không còn tính vào công nợ. Khoản này chưa có phiếu thu nào.`,
+              confirmLabel: "Hủy khoản",
+              tone: "danger",
+            },
+            async () => {
+              await apiVoidInstallment(id);
+              onVoided();
+            },
+          )
         }
-      }}
-      className="ml-2 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-    >
-      Hủy
-    </button>
+        className="ml-2 rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+      >
+        Hủy
+      </button>
+      {confirm.dialog}
+    </>
   );
 }

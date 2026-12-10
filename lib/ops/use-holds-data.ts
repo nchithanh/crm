@@ -15,9 +15,7 @@ export type HoldView = {
   studentName: string;
   avatarColor: string;
   packName: string;
-  /** Gói từ 3 tháng trở lên: không cần mua gói bảo lưu riêng. */
-  gifted: boolean;
-  /** Đã mua gói bảo lưu (SKU kind hold). */
+  /** Đang có gói bảo lưu còn hạn (SKU kind hold). Bắt buộc để xin và duyệt. */
   bought: boolean;
   courseName: string;
   remainingSessions: number;
@@ -40,7 +38,6 @@ function fromMa(h: MaHold): HoldView {
     studentName: h.studentName,
     avatarColor: "#5d5cc4",
     packName: h.packName,
-    gifted: h.packMonths >= 3,
     bought: h.hasHoldPackage,
     courseName: h.courseName,
     remainingSessions: h.remainingSessions,
@@ -122,7 +119,6 @@ export function useHoldsData(): HoldsData {
       studentName: student?.name ?? "",
       avatarColor: student?.avatarColor ?? "#111111",
       packName: pack?.name ?? "",
-      gifted: Boolean(pack && pack.months >= 3),
       bought: dEnrollments.some((e) => e.studentId === h.studentId && e.planId === "phold"),
       courseName: course?.name ?? "",
       remainingSessions: student?.remainingSessions ?? h.credits,

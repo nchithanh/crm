@@ -29,6 +29,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn, localDayKey, roomWithBranch, weekdayLabel, weekdayShort } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
+import { useConfirmAction } from "@/components/confirm-action";
 import type { SessionStatus } from "@/types";
 
 const HOUR_ROWS = Array.from({ length: GRID_END - GRID_START }, (_, i) => GRID_START + i);
@@ -187,6 +188,8 @@ export default function SchedulePage() {
     return students.filter((st) => st.courseId === klass.courseId && st.status !== "paused").length;
   }
 
+  const guard = useConfirmAction();
+
   async function dropOn(event: React.DragEvent<HTMLElement>, col: Column) {
     event.preventDefault();
     const id = event.dataTransfer.getData("text/session");
@@ -227,33 +230,41 @@ export default function SchedulePage() {
       setNotice(clash);
       return;
     }
-    if (maMode) {
-      try {
-        await apiUpdateClass(session.id, {
+    // Thả buổi = thay đổi lịch: hỏi xác nhận trước; lỗi hiện trong popup.
+    const userId = user.id;
+    guard.ask(
+      {
+        title: "Dời buổi học?",
+        message: `Buổi ${session.day} ${session.start}–${session.end} sẽ chuyển sang ${col.day} ${start}–${end}.`,
+        confirmLabel: "Dời buổi",
+      },
+      async () => {
+        if (maMode) {
+          await apiUpdateClass(session.id, {
+            day: col.day,
+            start,
+            end,
+            teacherId: nextTeacher,
+            roomId: nextRoom,
+          });
+          await maData.reload();
+          setNotice("");
+          return;
+        }
+        const error = await moveSession({
+          sessionId: session.id,
+          actorId: userId,
           day: col.day,
           start,
           end,
           teacherId: nextTeacher,
           roomId: nextRoom,
+          branchId: nextBranch,
         });
-        await maData.reload();
+        if (error) throw new Error(error);
         setNotice("");
-      } catch (err) {
-        setNotice(err instanceof Error ? err.message : "Không dời được buổi.");
-      }
-      return;
-    }
-    const error = await moveSession({
-      sessionId: session.id,
-      actorId: user.id,
-      day: col.day,
-      start,
-      end,
-      teacherId: nextTeacher,
-      roomId: nextRoom,
-      branchId: nextBranch,
-    });
-    setNotice(error);
+      },
+    );
   }
 
   function exportCsv() {
@@ -287,30 +298,52 @@ export default function SchedulePage() {
     return <CalendarSkeleton />;
   }
 
-  async function syncView() {
+  /** MA: chỉ tải lại dữ liệu (không ghi). Demo: đồng bộ trạng thái buổi → hỏi xác nhận. */
+  function syncView() {
     setWeekOffset(0);
     setMonthOffset(0);
     setFocusDay(today);
     if (maMode) {
-      await maData.reload();
-      setNotice("Đã tải lại lịch từ server.");
+      void maData.reload().then(() => setNotice("Đã tải lại lịch từ server."));
       return;
     }
-    await syncSessionClock();
-    setNotice("Đã đồng bộ trạng thái theo hôm nay.");
+    guard.ask(
+      {
+        title: "Đồng bộ trạng thái buổi theo hôm nay?",
+        message: "Trạng thái các buổi (sắp diễn ra / đang diễn ra / đã xong) sẽ được cập nhật theo ngày hiện tại.",
+        confirmLabel: t.schedule.sync,
+        tone: "primary",
+      },
+      async () => {
+        await syncSessionClock();
+        setNotice("Đã đồng bộ trạng thái theo hôm nay.");
+      },
+    );
   }
 
-  async function createSession() {
+  /** Tạo buổi lẻ (demo): hỏi xác nhận; lỗi nghiệp vụ hiện trong popup. */
+  function createSession() {
     if (!user || maMode) return;
-    const error = await addOneOffSession({ actorId: user.id, ...draft });
-    setNotice(error);
-    if (!error) setCreating(false);
+    guard.ask(
+      {
+        title: "Tạo buổi lẻ?",
+        message: `${draft.day} ${draft.start}–${draft.end}. Buổi sẽ được thêm vào lịch.`,
+        confirmLabel: t.schedule.save,
+      },
+      async () => {
+        const error = await addOneOffSession({ actorId: user.id, ...draft });
+        if (error) throw new Error(error);
+        setNotice("");
+        setCreating(false);
+      },
+    );
   }
 
   const monthTitle = new Date(new Date().getFullYear(), new Date().getMonth() + monthOffset, 1).toLocaleDateString("vi-VN", { month: "long", year: "numeric" });
   const filterGroupCount = [selection.teachers, selection.rooms, selection.courses, selection.statuses].filter((list) => list.length > 0).length;
 
   return (
+    <>
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -329,7 +362,7 @@ export default function SchedulePage() {
           <Button variant={mode === "month" ? "primary" : "outline"} onClick={() => setMode("month")}>{t.schedule.month}</Button>
           {canEdit && !maMode ? <Button variant="outline" onClick={() => { setDraft((d) => ({ ...d, courseId: d.courseId || courses[0]?.id || "", teacherId: d.teacherId || teachers[0]?.id || "", roomId: d.roomId || rooms[0]?.id || "", day: focusDay })); setCreating(true); }}>{t.schedule.create}</Button> : null}
           <Button variant="ghost" onClick={exportCsv}>{t.schedule.export}</Button>
-          <Button variant="ghost" onClick={() => void syncView()}>{t.schedule.sync}</Button>
+          <Button variant="ghost" onClick={() => syncView()}>{t.schedule.sync}</Button>
         </div>
       </div>
 
@@ -521,7 +554,7 @@ export default function SchedulePage() {
                   {rooms.map((r) => <option key={r.id} value={r.id}>{roomWithBranch(r.name, branches.find((b) => b.id === r.branchId)?.name)}</option>)}
                 </select>
               </label>
-              <Button onClick={() => void createSession()}>{t.schedule.save}</Button>
+              <Button onClick={() => createSession()}>{t.schedule.save}</Button>
             </div>
           </aside>
         </div>
@@ -561,6 +594,8 @@ export default function SchedulePage() {
           }
         />
       ) : null}
+      {guard.dialog}
     </div>
+    </>
   );
 }

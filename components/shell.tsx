@@ -23,7 +23,9 @@ import {
 import { AppBreadcrumb } from "@/components/breadcrumb";
 import { BrandMark } from "@/components/brand-mark";
 import { CommandPalette } from "@/components/command-palette";
+import { NotificationBell } from "@/components/notification-bell";
 import { ProfileSheet } from "@/components/profile-sheet";
+import { SuccessPopup } from "@/components/success-popup";
 import { SupportIcon } from "@/components/support-icon";
 import {
   canAccessPath,
@@ -468,13 +470,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="relative hidden h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-[var(--brand-50)] sm:inline-flex"
-              aria-label={t.shell.notifications}
-            >
-              <Bell size={18} />
-            </button>
+            {maMode ? (
+              <NotificationBell />
+            ) : (
+              <button
+                type="button"
+                className="relative hidden h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-[var(--brand-50)] sm:inline-flex"
+                aria-label={t.shell.notifications}
+              >
+                <Bell size={18} />
+              </button>
+            )}
             <div className="hidden items-center gap-2 lg:flex">
               {ctas("h-10 min-h-10 px-4")}
               {canEnroll ? (
@@ -641,6 +647,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ProfileSheet open={profileOpen} onClose={() => setProfileOpen(false)} />
+      <SuccessPopup />
     </div>
   );
 }

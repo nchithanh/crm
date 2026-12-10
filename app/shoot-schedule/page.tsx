@@ -6,6 +6,7 @@ import { CalendarDays, ExternalLink, Pencil, Plus, Search, Trash2 } from "lucide
 import { CalendarSkeleton } from "@/components/skeletons";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
+import { useConfirmAction } from "@/components/confirm-action";
 import { isMaStudioMode } from "@/lib/access";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
@@ -168,14 +169,19 @@ function ScheduleBoard({
 }
 
 /** Form thêm / sửa buổi quay (dùng trong drawer). */
+type ConfirmGuard = ReturnType<typeof useConfirmAction>;
+
 function ShootForm({
   initial,
   defaultMonth,
+  guard,
   onDone,
   onCancel,
 }: {
   initial: ClassShoot | null;
   defaultMonth: ShootMonth;
+  /** Popup xác nhận do `ShootDrawer` render (ngoài khung drawer). */
+  guard: ConfirmGuard;
   onDone: (row: ClassShoot) => void;
   onCancel: () => void;
 }) {
@@ -260,12 +266,32 @@ function ShootForm({
   const statusText = (s: ShootStatus) =>
     s === "planned" ? t.shoot.statusPlanned : s === "done" ? t.shoot.statusDone : s === "cancelled" ? t.shoot.statusCancel : t.shoot.statusUnscheduled;
 
+  /** Validate trước, rồi hỏi xác nhận; lưu thực hiện trong `onSubmit`. */
+  function askSubmit() {
+    if (!teacher.trim()) {
+      setError(t.shoot.errTeacher);
+      return;
+    }
+    if (date && !isValidShootDate(date)) {
+      setError(t.shoot.errDate);
+      return;
+    }
+    guard.ask(
+      {
+        title: initial?.id ? "Lưu thay đổi lịch quay?" : "Tạo lịch quay mới?",
+        message: `${teacher.trim()}${className.trim() ? ` · ${className.trim()}` : ""}${date ? ` · ${date}` : " · chưa có ngày"}`,
+        confirmLabel: t.shoot.save,
+      },
+      onSubmit,
+    );
+  }
+
   return (
     <form
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSubmit();
+        askSubmit();
       }}
     >
       {maMode ? (
@@ -357,8 +383,6 @@ function ShootDrawer({
   selected,
   canEdit,
   month,
-  confirmDelete,
-  setConfirmDelete,
   onOpen,
   onClose,
   onMonthChange,
@@ -369,8 +393,6 @@ function ShootDrawer({
   selected: ClassShoot | null;
   canEdit: boolean;
   month: ShootMonth;
-  confirmDelete: boolean;
-  setConfirmDelete: (v: boolean) => void;
   onOpen: (next: DrawerState) => void;
   onClose: () => void;
   onMonthChange: (m: ShootMonth) => void;
@@ -379,8 +401,36 @@ function ShootDrawer({
 }) {
   const { t } = useI18n();
   const drawerClose = useOverlayClose(onClose);
+  const guard = useConfirmAction();
+
+  function askStatus(id: string, status: ShootStatus, label: string) {
+    guard.ask(
+      {
+        title: `${label}?`,
+        message: selected ? `${selected.teacher} · ${selected.className}` : undefined,
+        confirmLabel: label,
+      },
+      () => setShootStatusAny(id, status),
+    );
+  }
+
+  function askDelete(row: ClassShoot) {
+    guard.ask(
+      {
+        title: "Xóa lịch quay?",
+        message: `${row.teacher} · ${row.className} sẽ bị xóa khỏi lịch.`,
+        confirmLabel: t.shoot.remove,
+        tone: "danger",
+      },
+      async () => {
+        await deleteShootAny(row.id);
+        onClose();
+      },
+    );
+  }
 
   return (
+    <>
     <CrmDrawerShell leaving={drawerClose.leaving} onClose={drawerClose.requestClose} closeLabel={t.common.close}>
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
         <h2 className="text-base font-semibold">
@@ -400,6 +450,7 @@ function ShootDrawer({
           <ShootForm
             initial={null}
             defaultMonth={month}
+            guard={guard}
             onCancel={drawerClose.requestClose}
             onDone={(row) => {
               onMonthChange(row.month);
@@ -412,6 +463,7 @@ function ShootDrawer({
           <ShootForm
             initial={selected}
             defaultMonth={selected.month}
+            guard={guard}
             onCancel={() => onOpen({ mode: "view", id: selected.id })}
             onDone={() => onOpen({ mode: "view", id: selected.id })}
           />
@@ -488,7 +540,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date || selected.status === "done"}
-                    onClick={() => void setShootStatusAny(selected.id, "done")}
+                    onClick={() => askStatus(selected.id, "done", t.shoot.setDone)}
                   >
                     {t.shoot.setDone}
                   </Button>
@@ -496,7 +548,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date || selected.status === "cancelled"}
-                    onClick={() => void setShootStatusAny(selected.id, "cancelled")}
+                    onClick={() => askStatus(selected.id, "cancelled", t.shoot.setCancel)}
                   >
                     {t.shoot.setCancel}
                   </Button>
@@ -504,7 +556,7 @@ function ShootDrawer({
                     type="button"
                     variant="outline"
                     disabled={!selected.date}
-                    onClick={() => void setShootStatusAny(selected.id, "unscheduled")}
+                    onClick={() => askStatus(selected.id, "unscheduled", t.shoot.setUnscheduled)}
                   >
                     {t.shoot.setUnscheduled}
                   </Button>
@@ -518,17 +570,10 @@ function ShootDrawer({
                     type="button"
                     variant="ghost"
                     className="text-rose-600 hover:bg-rose-50"
-                    onClick={() => {
-                      if (!confirmDelete) {
-                        setConfirmDelete(true);
-                        return;
-                      }
-                      void deleteShootAny(selected.id);
-                      onClose();
-                    }}
+                    onClick={() => askDelete(selected)}
                   >
                     <Trash2 className="size-4" aria-hidden />
-                    {confirmDelete ? t.shoot.removeConfirm : t.shoot.remove}
+                    {t.shoot.remove}
                   </Button>
                 </div>
               </div>
@@ -537,6 +582,8 @@ function ShootDrawer({
         ) : null}
       </div>
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }
 
@@ -554,7 +601,6 @@ export default function ShootSchedulePage() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [drawer, setDrawer] = useState<DrawerState>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [maShoots, setMaShoots] = useState<ClassShoot[]>([]);
   const [maLoading, setMaLoading] = useState(maMode);
@@ -623,7 +669,6 @@ export default function ShootSchedulePage() {
   const selected = drawer && drawer.mode !== "create" ? allShoots.find((r) => r.id === drawer.id) ?? null : null;
 
   function openDrawer(next: DrawerState) {
-    setConfirmDelete(false);
     setDrawer(next);
   }
 
@@ -851,8 +896,6 @@ export default function ShootSchedulePage() {
           selected={selected}
           canEdit={canEdit}
           month={month}
-          confirmDelete={confirmDelete}
-          setConfirmDelete={setConfirmDelete}
           onOpen={openDrawer}
           onClose={closeDrawer}
           onMonthChange={setMonth}

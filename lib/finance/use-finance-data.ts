@@ -115,7 +115,7 @@ async function loadMaFinance(): Promise<FinanceData> {
   for (const [id, name] of tempNames) {
     students.push(
       toStudent(
-        { id, name, code: "", phone: "", email: "", birthDay: "", branchId: "", level: "begin", status: "active", parentName: "", parentPhone: "", joinedDay: "", note: "" },
+        { id, name, code: "", phone: "", email: "", birthDay: "", branchId: "", level: "begin", status: "active", computedStatus: "active", activeRemainingSessions: 0, parentName: "", parentPhone: "", joinedDay: "", note: "" },
         "",
       ),
     );

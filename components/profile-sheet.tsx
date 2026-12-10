@@ -6,8 +6,10 @@ import { CrmModalShell, useOverlayClose } from "@/components/crm-overlay";
 import { isMaStudioMode } from "@/lib/access";
 import { updateMyProfile } from "@/lib/api/crm-profile";
 import { useI18n } from "@/lib/i18n";
+import { useConfirmAction } from "@/components/confirm-action";
 import { roleLabel } from "@/lib/labels";
 import { useAuthStore } from "@/stores/auth-store";
+import { notifySuccess } from "@/stores/success-popup-store";
 
 const HARDCODE_PHONE = "0900000000";
 
@@ -21,23 +23,35 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const guard = useConfirmAction();
 
   useEffect(() => {
     if (!open || !user) return;
     setName(user.name);
     setPhone(user.phone?.trim() || (maMode ? "" : HARDCODE_PHONE));
     setEmail(user.email?.trim() || "");
-    setSaved(false);
     setError("");
   }, [open, user, maMode]);
 
   if (!open || !user) return null;
 
-  async function onSave(e: React.FormEvent) {
+  /** Hỏi xác nhận trước khi lưu hồ sơ; lỗi hiện trong popup. */
+  function askSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!name.trim()) return;
+    guard.ask(
+      {
+        title: "Lưu hồ sơ cá nhân?",
+        message: `${name.trim()}${phone.trim() ? ` · ${phone.trim()}` : ""}`,
+        confirmLabel: t.common.save,
+      },
+      onSave,
+    );
+  }
+
+  async function onSave() {
     if (!name.trim()) return;
     setSaving(true);
     setError("");
@@ -53,16 +67,17 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
       } else {
         updateProfile({ name, phone, email });
       }
-      setSaved(true);
+      notifySuccess(t.profile.saved);
       window.setTimeout(() => requestClose(), 400);
     } catch {
-      setError(t.profile.fail);
+      throw new Error(t.profile.fail);
     } finally {
       setSaving(false);
     }
   }
 
   return (
+    <>
     <CrmModalShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
       <div className="flex items-center gap-3">
         <span
@@ -79,7 +94,7 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
       </div>
       <p className="mt-2 text-sm text-slate-500">{maMode ? t.profile.subtitleApi : t.profile.subtitle}</p>
 
-      <form className="mt-4 space-y-3" onSubmit={(e) => void onSave(e)}>
+      <form className="mt-4 space-y-3" onSubmit={askSave}>
         <Field label={t.profile.name}>
           <input
             className={inputClass}
@@ -105,7 +120,6 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
           <input className={inputClass} value={roleLabel(user.role, lang)} disabled readOnly />
         </Field>
         {error ? <p className="text-sm text-rose-600">{error}</p> : null}
-        {saved ? <p className="text-sm text-green-700">{t.profile.saved}</p> : null}
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="submit" busy={saving}>
             {saving ? t.common.saving : t.common.save}
@@ -116,5 +130,7 @@ export function ProfileSheet({ open, onClose }: { open: boolean; onClose: () => 
         </div>
       </form>
     </CrmModalShell>
+    {guard.dialog}
+    </>
   );
 }

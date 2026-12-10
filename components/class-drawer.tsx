@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { X } from "lucide-react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useConfirmAction } from "@/components/confirm-action";
+import { EntityRef } from "@/components/entity-ref";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { DrawerSkeleton } from "@/components/skeletons";
@@ -69,8 +72,10 @@ export function ClassDrawer({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [cancelReason, setCancelReason] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const guard = useConfirmAction();
 
   useEffect(() => {
     if (!klass) return;
@@ -109,12 +114,27 @@ export function ClassDrawer({
   }
   if (!klass) return null;
 
+  /** Lưu thay đổi lịch/GV/phòng: hỏi xác nhận trước; lỗi throw về popup. */
+  function askSaveMeta() {
+    if (!user?.id || !klass) return;
+    const teacherName = teachers.find((u) => u.id === teacherId)?.name;
+    const roomName = rooms.find((r) => r.id === roomId)?.name;
+    guard.ask(
+      {
+        title: "Lưu thay đổi buổi học?",
+        message: `${day || klass.day} ${start || klass.start}–${end || klass.end} · GV: ${teacherName ?? "—"} · Phòng: ${roomName ?? "—"}. Lịch của buổi này sẽ được cập nhật.`,
+        confirmLabel: t.common.save,
+      },
+      saveMeta,
+    );
+  }
+
   async function saveMeta() {
     if (!user?.id || !klass) return;
     setBusy(true);
     setMsg("");
-    if (maMode) {
-      try {
+    try {
+      if (maMode) {
         await apiUpdateClass(klass.id, {
           day: day || klass.day,
           start: start || klass.start,
@@ -123,22 +143,19 @@ export function ClassDrawer({
           roomId,
         });
         await maData?.onReload();
-      } catch (e) {
-        setMsg(e instanceof Error ? e.message : "Error");
-      } finally {
-        setBusy(false);
+        return;
       }
-      return;
-    }
 
-    const err = await updateSession({
-      sessionId: klass.id,
-      actorId: user.id,
-      teacherId: teacherId || undefined,
-      roomId: roomId || undefined,
-    });
-    setBusy(false);
-    setMsg(err || "");
+      const err = await updateSession({
+        sessionId: klass.id,
+        actorId: user.id,
+        teacherId: teacherId || undefined,
+        roomId: roomId || undefined,
+      });
+      if (err) throw new Error(err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function doCancel() {
@@ -163,9 +180,23 @@ export function ClassDrawer({
     requestClose();
   }
 
-  async function mark(studentId: string, status: AttendStatus) {
-    const code = await setAttendance({ classId, personId: studentId, subject: "student", status });
-    setMsg(code === "subscription" ? t.pages.subInvalid : "");
+  /** Điểm danh từng học viên: hỏi xác nhận; mã lỗi nghiệp vụ throw về popup. */
+  function askMark(student: { id: string; name: string }, status: AttendStatus) {
+    if (!klass) return;
+    const label = status === "present" ? t.status.present : status === "absent" ? t.status.absent : t.status.excused;
+    guard.ask(
+      {
+        title: `Điểm danh ${label.toLowerCase()}?`,
+        message: `${student.name} · buổi ${klass.day} ${klass.start}–${klass.end}. Trạng thái điểm danh sẽ được ghi lại.`,
+        confirmLabel: label,
+        tone: status === "absent" ? "danger" : "primary",
+      },
+      async () => {
+        const code = await setAttendance({ classId, personId: student.id, subject: "student", status });
+        if (code === "subscription") throw new Error(t.pages.subInvalid);
+        setMsg("");
+      },
+    );
   }
 
   const branchRooms = rooms.filter((r) => !klass.branchId || r.branchId === klass.branchId);
@@ -177,6 +208,7 @@ export function ClassDrawer({
     : "";
 
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
         <header className="shrink-0 border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-start justify-between gap-2">
@@ -186,7 +218,7 @@ export function ClassDrawer({
                   <Link href={courseHref} className="text-[var(--brand-600)] hover:underline">{course.name}</Link>
                 ) : t.nav.classes}
               </p>
-              <h2 className="mt-1 text-base font-bold text-slate-900">#{klass.index} · {klass.day}</h2>
+              <h2 className="mt-1 text-base font-bold text-slate-900">#{klass.index} · {klass.day} <span className="ml-1 align-middle"><EntityRef id={klass.id} /></span></h2>
               <p className="mt-0.5 text-sm text-slate-500">{klass.start}–{klass.end}</p>
               <div className="mt-2"><Badge tone={statusTone}>{klass.status}</Badge></div>
             </div>
@@ -240,7 +272,7 @@ export function ClassDrawer({
                   {branchRooms.map((r) => <option key={r.id} value={r.id}>{roomWithBranch(r.name, branches.find((b) => b.id === r.branchId)?.name)}</option>)}
                 </select>
               </Field>
-              <Button type="button" variant="outline" disabled={busy || Boolean(conflict)} onClick={() => void saveMeta()}>
+              <Button type="button" variant="outline" disabled={busy || Boolean(conflict)} onClick={askSaveMeta}>
                 {t.common.save}
               </Button>
             </section>
@@ -265,9 +297,9 @@ export function ClassDrawer({
                       {markRow ? <Badge tone={markRow.status === "present" ? "ok" : "warn"}>{markRow.status}</Badge> : <Badge tone="neutral">—</Badge>}
                       {canEdit && klass.status !== "cancelled" ? (
                         <>
-                          <button type="button" className="text-xs font-semibold text-emerald-700" onClick={() => void mark(s.id, "present")}>{t.status.present}</button>
-                          <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => void mark(s.id, "absent")}>{t.status.absent}</button>
-                          <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => void mark(s.id, "excused")}>{t.status.excused}</button>
+                          <button type="button" className="text-xs font-semibold text-emerald-700" onClick={() => askMark(s, "present")}>{t.status.present}</button>
+                          <button type="button" className="text-xs font-semibold text-rose-600" onClick={() => askMark(s, "absent")}>{t.status.absent}</button>
+                          <button type="button" className="text-xs font-semibold text-slate-500" onClick={() => askMark(s, "excused")}>{t.status.excused}</button>
                         </>
                       ) : null}
                     </div>
@@ -282,12 +314,33 @@ export function ClassDrawer({
               <h3 className="text-xs font-semibold tracking-wide text-rose-700 uppercase">{t.status.cancelled}</h3>
               <input className={inputClass} placeholder={t.schedule.cancelReason} value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
               <p className="text-xs text-rose-700">{t.schedule.cancelKeep}</p>
-              <Button type="button" variant="outline" disabled={busy} className="border-rose-300 text-rose-700" onClick={() => void doCancel()}>
+              <Button type="button" variant="outline" disabled={busy} className="border-rose-300 text-rose-700" onClick={() => setConfirmCancel(true)}>
                 {t.schedule.cancel}
               </Button>
             </section>
           ) : null}
         </div>
     </CrmDrawerShell>
+    {guard.dialog}
+    {confirmCancel ? (
+      <ConfirmDialog
+        title={t.schedule.cancelConfirmTitle}
+        tone="danger"
+        confirmLabel={t.schedule.cancel}
+        busy={busy}
+        message={
+          <>
+            <p>{t.schedule.cancelKeep}</p>
+            {cancelReason.trim() ? <p className="mt-2 font-medium text-slate-800">{t.schedule.cancelReason}: {cancelReason.trim()}</p> : null}
+          </>
+        }
+        onConfirm={() => {
+          setConfirmCancel(false);
+          void doCancel();
+        }}
+        onCancel={() => setConfirmCancel(false)}
+      />
+    ) : null}
+    </>
   );
 }

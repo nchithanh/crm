@@ -955,6 +955,10 @@ export async function requestHold(input: {
     .filter((h) => h.status === "pending" || h.status === "approved")
     .first();
   if (open) return "Đã có phiếu bảo lưu đang mở.";
+  const holdPack = await db.subscriptions
+    .filter((e) => e.studentId === input.studentId && e.packageId === "phold")
+    .first();
+  if (!holdPack) return "Học viên cần mua gói bảo lưu trước khi xin bảo lưu.";
   const reason = input.reason.trim();
   if (!input.fromDay || !input.toDay || !reason) return "fields";
   if (input.toDay < input.fromDay) return "Ngày kết thúc phải sau ngày bắt đầu.";
@@ -966,7 +970,7 @@ export async function requestHold(input: {
     reason,
     status: "pending",
     credits: input.credits ?? Math.min(4, Math.max(1, student.remainingSessions || 1)),
-    needsPackage: false,
+    needsPackage: true,
   });
   return "";
 }
@@ -976,11 +980,11 @@ export async function decideHold(id: string, status: "approved" | "rejected", ro
   const hold = await db.holds.get(id);
   if (!hold || hold.status !== "pending") return "Phiếu không còn chờ duyệt.";
   if (status === "rejected" && !rejectReason.trim()) return "Nhập lý do từ chối.";
-  if (status === "approved" && hold.needsPackage) {
+  if (status === "approved") {
     const bought = await db.subscriptions
       .filter((e) => e.studentId === hold.studentId && e.packageId === "phold")
       .first();
-    if (!bought) return "Gói dưới 3 tháng phải mua gói bảo lưu trước khi duyệt.";
+    if (!bought) return "Học viên cần mua gói bảo lưu trước khi duyệt.";
   }
   await db.holds.update(id, {
     status,

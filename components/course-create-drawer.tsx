@@ -5,6 +5,7 @@ import { X } from "lucide-react";
 import { Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { createCourse } from "@/lib/actions";
+import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
 import { sessionDates } from "@/lib/schedule";
@@ -25,6 +26,7 @@ export function CourseCreateDrawer({
   onClose: () => void;
 }) {
   const { leaving, requestClose } = useOverlayClose(onClose);
+  const guard = useConfirmAction();
   const { lang, t } = useI18n();
   const [name, setName] = useState("");
   const [style, setStyle] = useState("");
@@ -57,6 +59,18 @@ export function CourseCreateDrawer({
     setAssistantIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
   }
 
+  function askSave() {
+    guard.ask(
+      {
+        title: "Tạo khóa học mới?",
+        message: `«${name.trim() || "Khóa học"}» · ${count} buổi · bắt đầu ${startDay}`,
+        confirmLabel: t.catalog.confirmCreate,
+      },
+      save,
+    );
+  }
+
+  /** Lỗi được throw để hiện trong popup xác nhận. */
   async function save() {
     setSaving(true);
     setError("");
@@ -79,7 +93,7 @@ export function CourseCreateDrawer({
     });
     setSaving(false);
     if (code) {
-      setError(
+      throw new Error(
         code === "weekday"
           ? t.catalog.needWeekday
           : code === "room"
@@ -88,7 +102,6 @@ export function CourseCreateDrawer({
               ? t.catalog.needFields
               : code,
       );
-      return;
     }
     requestClose();
   }
@@ -97,6 +110,7 @@ export function CourseCreateDrawer({
   const dateLabel = previewDays.map((d) => d.slice(5).replace("-", "/")).join(", ");
 
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
         <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <h2 className="text-base font-bold text-slate-900">{t.catalog.drawerTitle}</h2>
@@ -200,10 +214,12 @@ export function CourseCreateDrawer({
 
         <footer className="flex shrink-0 gap-2 border-t border-[var(--border)] px-5 py-4">
           <Button type="button" variant="outline" onClick={requestClose}>{t.common.cancel}</Button>
-          <Button type="button" disabled={saving || previewDays.length === 0} onClick={() => void save()}>
+          <Button type="button" disabled={saving || previewDays.length === 0} onClick={askSave}>
             {t.catalog.confirmCreate}
           </Button>
         </footer>
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { filterColorOf } from "@/components/filter-checklist";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
+import { useConfirmAction } from "@/components/confirm-action";
 import { Button, Field, inputClass } from "@/components/ui";
 import { createTaskParent, deleteTaskParent, updateTaskParent } from "@/lib/actions";
 import { fill } from "@/lib/copy";
@@ -44,7 +45,7 @@ export function TaskParentDrawer({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const guard = useConfirmAction();
 
   const rows = useMemo(() => {
     return parents.map((parent) => {
@@ -57,58 +58,69 @@ export function TaskParentDrawer({
     });
   }, [parents, tasks]);
 
-  async function onCreate() {
+  /** Mọi thao tác ghi (tạo / đổi tên / xóa nhóm) hỏi xác nhận; lỗi hiện trong popup. */
+  function askCreate() {
     if (!canEdit || creating) return;
-    setCreating(true);
-    setError("");
-    try {
-      const result = await createTaskParent(name);
-      if ("error" in result) {
-        setError(t.task.needParentName);
-        return;
-      }
-      setName("");
-      onChanged?.();
-    } finally {
-      setCreating(false);
+    if (!name.trim()) {
+      setError(t.task.needParentName);
+      return;
     }
+    setError("");
+    guard.ask(
+      { title: t.task.createParent, message: `«${name.trim()}» sẽ được thêm vào danh sách nhóm việc.`, confirmLabel: t.task.createParent },
+      async () => {
+        setCreating(true);
+        try {
+          const result = await createTaskParent(name);
+          if ("error" in result) throw new Error(t.task.needParentName);
+          setName("");
+          onChanged?.();
+        } finally {
+          setCreating(false);
+        }
+      },
+    );
   }
 
-  async function onSaveName(id: string) {
+  function askSaveName(row: { id: string; name: string }) {
     if (!canEdit || busyId) return;
-    setBusyId(id);
     setError("");
-    try {
-      const result = await updateTaskParent(id, editName);
-      if ("error" in result) {
-        setError(t.task.needParentName);
-        return;
-      }
-      setEditingId(null);
-      onChanged?.();
-    } finally {
-      setBusyId(null);
-    }
+    guard.ask(
+      { title: t.task.parentRename, message: `«${row.name}» → «${editName.trim()}».`, confirmLabel: t.common.save },
+      async () => {
+        setBusyId(row.id);
+        try {
+          const result = await updateTaskParent(row.id, editName);
+          if ("error" in result) throw new Error(t.task.needParentName);
+          setEditingId(null);
+          onChanged?.();
+        } finally {
+          setBusyId(null);
+        }
+      },
+    );
   }
 
-  async function onDelete(id: string) {
+  function askDelete(row: { id: string; name: string }) {
     if (!canEdit || busyId) return;
-    setBusyId(id);
     setError("");
-    try {
-      const result = await deleteTaskParent(id);
-      if ("error" in result) {
-        setError(t.task.parentDeleteFail);
-        return;
-      }
-      setConfirmId(null);
-      onChanged?.();
-    } finally {
-      setBusyId(null);
-    }
+    guard.ask(
+      { title: t.task.parentDelete, message: `«${row.name}» sẽ bị xóa. ${t.task.parentDeleteHint}`, confirmLabel: t.task.parentDelete, tone: "danger" },
+      async () => {
+        setBusyId(row.id);
+        try {
+          const result = await deleteTaskParent(row.id);
+          if ("error" in result) throw new Error(t.task.parentDeleteFail);
+          onChanged?.();
+        } finally {
+          setBusyId(null);
+        }
+      },
+    );
   }
 
   return (
+    <>
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close} panelClassName="max-w-md overflow-hidden bg-white">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3 sm:px-5">
         <h2 className="crm-section-title text-lg">{t.task.parentManageTitle}</h2>
@@ -123,7 +135,7 @@ export function TaskParentDrawer({
               <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />
             </Field>
             {error ? <p className="mt-2 text-sm text-rose-600">{error}</p> : null}
-            <Button type="button" className="mt-3 w-full" busy={creating} onClick={() => void onCreate()}>
+            <Button type="button" className="mt-3 w-full" busy={creating} onClick={askCreate}>
               {creating ? t.common.saving : t.task.createParent}
             </Button>
           </section>
@@ -154,15 +166,7 @@ export function TaskParentDrawer({
                       <input className={inputClass} value={editName} onChange={(e) => setEditName(e.target.value)} />
                       <div className="flex gap-2">
                         <Button type="button" variant="outline" disabled={busyId === row.id} onClick={() => setEditingId(null)}>{t.common.cancel}</Button>
-                        <Button type="button" busy={busyId === row.id} onClick={() => void onSaveName(row.id)}>{t.common.save}</Button>
-                      </div>
-                    </div>
-                  ) : confirmId === row.id ? (
-                    <div className="mt-3 grid gap-2">
-                      <p className="text-sm text-slate-600">{t.task.parentDeleteHint}</p>
-                      <div className="flex gap-2">
-                        <Button type="button" variant="outline" disabled={busyId === row.id} onClick={() => setConfirmId(null)}>{t.common.cancel}</Button>
-                        <Button type="button" busy={busyId === row.id} onClick={() => void onDelete(row.id)}>{t.task.parentDelete}</Button>
+                        <Button type="button" busy={busyId === row.id} onClick={() => askSaveName(row)}>{t.common.save}</Button>
                       </div>
                     </div>
                   ) : (
@@ -171,7 +175,7 @@ export function TaskParentDrawer({
                         type="button"
                         variant="outline"
                         className="h-9 min-h-9 flex-1 text-xs"
-                        onClick={() => { setEditingId(row.id); setEditName(row.name); setConfirmId(null); }}
+                        onClick={() => { setEditingId(row.id); setEditName(row.name); }}
                       >
                         {t.task.parentRename}
                       </Button>
@@ -179,7 +183,7 @@ export function TaskParentDrawer({
                         type="button"
                         variant="ghost"
                         className="h-9 min-h-9 flex-1 text-xs"
-                        onClick={() => { setConfirmId(row.id); setEditingId(null); }}
+                        onClick={() => askDelete(row)}
                       >
                         {t.task.parentDelete}
                       </Button>
@@ -192,5 +196,7 @@ export function TaskParentDrawer({
         )}
       </div>
     </CrmDrawerShell>
+    {guard.dialog}
+    </>
   );
 }
