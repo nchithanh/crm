@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-10
+
+- **MA · Thông báo in-app (chuông header):** chuông MA gọi `GET /notifications/unread-count` (poll 60s + khi focus tab); badge số chưa đọc; mở popover → `GET /notifications` (30 mục mới nhất), click mục → `PATCH …/read` + điều hướng `link` (chỉ đường dẫn nội bộ `/…`), «Đọc tất cả» → `POST …/read-all`. Demo giữ chuông tĩnh. Chưa có push / tạo thông báo tự động từ module. Backend: `context/crm/notifications.md`. Code: `lib/api/crm-notifications.ts`, `lib/hooks/use-crm-notifications.ts`, `components/notification-bell.tsx`.
+
 ## 2026-12-09
 
 - **Lịch quay · gắn khóa CRM (`course_id`):** BE cột nullable `course_id` + validate; trống `class_name`/`teacher` thì điền từ khóa. FE MA drawer chọn khóa (điền lớp/GV). Nhắc hẹn GV/HV: TODO. Docs `backend/context/crm/shoot-schedule.md`, UAT-SHT-08.
