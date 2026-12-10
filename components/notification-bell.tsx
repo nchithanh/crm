@@ -7,6 +7,7 @@ import { fill } from "@/lib/copy";
 import type { CrmNotification } from "@/lib/api/crm-notifications";
 import { useCrmNotifications } from "@/lib/hooks/use-crm-notifications";
 import { useI18n } from "@/lib/i18n";
+import { useConfirmAction } from "@/components/confirm-action";
 import { cn } from "@/lib/utils";
 
 /** Chỉ cho phép đường dẫn nội bộ (tránh `//evil.com`). */
@@ -33,6 +34,7 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const { items, unread, loading, error, refreshList, markRead, markAllRead } = useCrmNotifications(true);
+  const guard = useConfirmAction();
 
   useEffect(() => {
     if (!open) return;
@@ -68,6 +70,7 @@ export function NotificationBell() {
   }
 
   return (
+    <>
     <div ref={wrapRef} className="relative hidden sm:block">
       <button
         type="button"
@@ -97,7 +100,12 @@ export function NotificationBell() {
               <button
                 type="button"
                 className="text-xs font-semibold text-[var(--brand-600)] hover:underline"
-                onClick={() => void markAllRead().catch(() => {})}
+                onClick={() =>
+                  guard.ask(
+                    { title: "Đánh dấu đã đọc tất cả thông báo?", message: countLabel, confirmLabel: t.shell.notifMarkAll },
+                    () => markAllRead(),
+                  )
+                }
               >
                 {t.shell.notifMarkAll}
               </button>
@@ -148,5 +156,7 @@ export function NotificationBell() {
         </div>
       ) : null}
     </div>
+    {guard.dialog}
+    </>
   );
 }
