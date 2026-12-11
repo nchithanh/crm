@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-11
+
+- **Tác vụ · danh sách người phụ trách:** bỏ lọc cứng 6 role hệ thống (`app/tasks/page.tsx`). MA dùng toàn bộ nhân sự active từ `GET /staff` (kể cả role tùy chỉnh); demo dùng toàn bộ `users` Dexie. Trước đó user thuộc role custom (vd. role tạo mới trong Phân quyền) không hiện khi giao / kiểm tra việc, lọc chip và tên trong hoạt động. Demo cũng hiện thêm Boss / Marketing (trước bị loại).
+
 ## 2026-12-10
 
 - **Popup xác nhận cho mọi CTA ghi dữ liệu:** hook `useConfirmAction()` (`components/confirm-action.tsx`) bọc `ConfirmDialog`. Áp dụng cho cả MA (API) và demo (Dexie): follow-up (Zalo hàng loạt, phân công, kéo thả stage, thêm lead, đổi stage / chuyển đổi / nhắc việc / ghi tương tác, tạo mã khuyến mãi); học viên (tạo việc follow-up hàng loạt, ghi chú, sửa hồ sơ, chuyển lớp, gắn cờ, xin bảo lưu, duyệt / từ chối bảo lưu, tạo / ghi danh); bán gói + tạo gói học; ghi danh giữa khóa; thu tiền + áp khuyến mãi khoản thu; tạo khóa học; điểm danh (trang điểm danh, QR, chi tiết lớp, điểm danh giáo viên, «Điểm danh tất cả», «Hoàn tác»); bảo lưu (duyệt / từ chối / kết thúc sớm); lịch quay (lưu, đổi trạng thái, xóa); phân quyền (đổi ô ma trận, đổi phạm vi xem việc, tạo role, khôi phục mặc định); tài khoản thanh toán + quy tắc định tuyến (demo); hồ sơ cá nhân; «Đọc tất cả» thông báo. Lỗi API hiện trong popup, popup không đóng. Không hỏi xác nhận: copy / chia sẻ / mở Zalo, điều hướng, đánh dấu đã đọc từng thông báo, form công khai `/r/[slug]`, QR điểm danh: popup xác nhận trước, sau đó mới xác thực vị trí (lỗi vị trí vẫn hiện inline). Convention ghi trong `context/design-language.md` → «Xác nhận thao tác quan trọng».
