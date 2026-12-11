@@ -123,17 +123,8 @@ export default function TasksPage() {
     : rawTasks.filter((task) => canTouchTask(me?.role, task, me?.id));
   const parents = maMode ? ma.parents : dexieParents;
   const branches = maMode ? ma.branches : dexieBranches;
-  const staff = maMode
-    ? ma.staff.filter(
-        (u) =>
-          u.role === "boss" ||
-          u.role === "owner" ||
-          u.role === "reception" ||
-          u.role === "teacher" ||
-          u.role === "marketing" ||
-          u.role === "accountant",
-      )
-    : users.filter((u) => u.role === "owner" || u.role === "reception" || u.role === "teacher" || u.role === "accountant");
+  /** Mọi nhân sự active (kể cả role tùy chỉnh) — không lọc theo 6 role hệ thống. */
+  const staff = maMode ? ma.staff : users;
   /** Chip filter user — cùng scope xem task (boss/owner = all). */
   const filterStaff = useMemo(() => {
     if (seeAll) return staff;
