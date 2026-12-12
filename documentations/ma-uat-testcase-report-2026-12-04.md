@@ -66,6 +66,7 @@ erDiagram
 | UAT-MD-02 | Tạo phòng thuộc chi nhánh | Có `branch_id` | `POST /rooms` name + branch + tầng + sĩ số | `rooms.branch_id` → `branches` | 201; list lọc theo CN đúng | CN không tồn tại → 422 | | |
 | UAT-MD-03 | Soft-disable phòng đang được tham chiếu | Phòng đã gắn course/class | `DELETE /rooms/{id}` | `rooms` ↔ `classes` / `course_rooms` | Không xóa cứng; disable / báo đang dùng (theo API) | Xóa cứng khi còn buổi active | | |
 | UAT-MD-04 | Tạo giáo viên + hồ sơ | Có CN | Tạo GV (username, CN, bộ môn) | `organization_users` + `teacher_profiles` | Hiện list + drawer; login được nếu cấp TK | Username trùng → 422 | | |
+| UAT-MD-04b | GV nhiều chi nhánh | ≥2 CN | Tạo/sửa GV `branch_ids[]` + primary | `organization_user_branches` | List lọc từng CN đều hiện; drawer nhiều badge CN | CN không tồn tại → 422 | | |
 | UAT-MD-05 | Soft-disable GV đang dạy | GV là main của course / class | Disable / delete GV | `teacher_profiles` ↔ `course_teachers` / `classes` | Không phá lịch đang chạy; chặn hoặc soft | Xóa cứng làm mất reference buổi | | |
 
 ---

@@ -44,7 +44,7 @@ export default function PaymentAccountsPage() {
 
 function DemoPaymentAccountsPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canEdit = canManagePaymentAccounts(role);
   const accounts = useLiveQuery(() => db.paymentAccounts.toArray(), []) ?? [];
   const routes = useLiveQuery(() => db.paymentRoutes.toArray(), []) ?? [];

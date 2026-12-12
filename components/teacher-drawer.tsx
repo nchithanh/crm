@@ -65,7 +65,7 @@ export function TeacherDrawer({
 }) {
   const { t } = useI18n();
   const { leaving, requestClose } = useOverlayClose(onClose);
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const maMode = isMaStudioMode();
   const canEdit = maMode ? (role === "boss" || role === "owner") : canManageCatalog(role);
 
@@ -135,7 +135,14 @@ export function TeacherDrawer({
   if (!teacher || teacher.role !== "teacher") return null;
 
   const status = teacher.teacherStatus ?? "active";
-  const branch = branches.find((b) => b.id === teacher.branchId);
+  const teacherBranches = (teacher.branchIds?.length
+    ? teacher.branchIds
+    : teacher.branchId
+      ? [teacher.branchId]
+      : []
+  )
+    .map((id) => branches.find((b) => b.id === id))
+    .filter((b): b is (typeof branches)[number] => Boolean(b));
   const backups = showBackup ? suggestBackupTeachers(teacher, users, teacher.id) : [];
   const overloaded = weekSessions.length > 10;
 
@@ -194,7 +201,9 @@ export function TeacherDrawer({
               <p className="mt-0.5 text-sm text-slate-500">{teacher.phone}</p>
               <div className="mt-2 flex flex-wrap gap-1">
                 <Badge tone={statusTone(status)}>{t.teachers.status[status]}</Badge>
-                {branch ? <Badge tone="info">{branch.name}</Badge> : null}
+                {teacherBranches.map((b) => (
+                  <Badge key={b.id} tone="info">{b.name}</Badge>
+                ))}
               </div>
             </div>
           </div>
@@ -231,7 +240,7 @@ export function TeacherDrawer({
               <dl className="grid grid-cols-2 gap-3">
                 <div><dt className="text-slate-400">{t.catalog.phone}</dt><dd className="font-medium text-slate-800">{teacher.phone}</dd></div>
                 <div><dt className="text-slate-400">Email</dt><dd className="font-medium text-slate-800">{teacher.email}</dd></div>
-                <div><dt className="text-slate-400">{t.common.branch}</dt><dd className="font-medium text-slate-800">{branch?.name ?? "—"}</dd></div>
+                <div><dt className="text-slate-400">{t.common.branch}</dt><dd className="font-medium text-slate-800">{teacherBranches.length ? teacherBranches.map((b) => b.name).join(", ") : "—"}</dd></div>
                 <div><dt className="text-slate-400">{t.common.status}</dt><dd className="font-medium text-slate-800">{t.teachers.status[status]}</dd></div>
               </dl>
               <div>

@@ -42,7 +42,7 @@ export function ClassDrawer({
   const { leaving, requestClose } = useOverlayClose(onClose);
   const user = useAuthStore((s) => s.user);
   const maMode = isMaStudioMode();
-  const canEdit = maMode ? canCourseAction(user?.role, "edit") : canManageCatalog(user?.role);
+  const canEdit = maMode ? canCourseAction(user?.roles?.length ? user.roles : user?.role, "edit") : canManageCatalog(user?.roles?.length ? user.roles : user?.role);
 
   const demoKlass = useLiveQuery(() => (maMode ? undefined : db.classes.get(classId)), [classId, maMode]);
   const demoCourse = useLiveQuery(

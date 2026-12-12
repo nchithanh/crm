@@ -12,7 +12,7 @@ import { useAuthStore } from "@/stores/auth-store";
 
 export default function StudentDetailPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const seeContact = canSeeContact(role);
   const seeMoney = canSeeMoney(role);
   const params = useParams();

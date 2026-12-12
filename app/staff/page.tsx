@@ -29,7 +29,8 @@ type Draft = {
   name: string;
   username: string;
   password: string;
-  role: Role;
+  roles: Role[];
+  primaryRole: Role;
   branchId: string;
 };
 
@@ -37,7 +38,8 @@ const emptyDraft = (): Draft => ({
   name: "",
   username: "",
   password: "",
-  role: "reception",
+  roles: ["reception"],
+  primaryRole: "reception",
   branchId: "",
 });
 
@@ -60,7 +62,7 @@ export default function StaffPage() {
   const [staff, setStaff] = useState<MaStaff[]>([]);
   const [branches, setBranches] = useState<MaBranch[]>([]);
   const [loading, setLoading] = useState(true);
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<Draft>(() => emptyDraft());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [passwordId, setPasswordId] = useState<string | null>(null);
   const guard = useConfirmAction();
@@ -94,13 +96,27 @@ export default function StaffPage() {
     return branches.find((b) => b.id === branchId)?.name ?? branchId;
   }
 
+  function rolesLabel(roles: Role[]) {
+    return roles.map((r) => labelRole(r)).join(" · ");
+  }
+
+  function toggleDraftRole(role: Role) {
+    setDraft((d) => {
+      const has = d.roles.includes(role);
+      let next = has ? d.roles.filter((r) => r !== role) : [...d.roles, role];
+      if (next.length === 0) next = [role];
+      const primary = next.includes(d.primaryRole) ? d.primaryRole : next[0];
+      return { ...d, roles: next, primaryRole: primary };
+    });
+  }
+
   async function doShare(row: MaStaff, password: string) {
     const text = staffShareText({
       studio: "Ma Dance Studio",
       name: row.name,
       username: row.username,
       password,
-      roleLabel: labelRole(row.role),
+      roleLabel: rolesLabel(row.roles?.length ? row.roles : [row.role]),
     });
     const result = await shareStaffCredentials(text, t.staffPage.shareTitle);
     if (result === "copied") notifySuccess(t.staffPage.shareCopied);
@@ -117,10 +133,14 @@ export default function StaffPage() {
       setError(t.staffPage.needFields);
       return;
     }
+    if (!draft.roles.length) {
+      setError("Chọn ít nhất một chức vụ.");
+      return;
+    }
     guard.ask(
       {
         title: "Tạo tài khoản nhân viên?",
-        message: `${u} · ${labelRole(draft.role)} · ${branchLabel(draft.branchId)}. Mật khẩu tạm sẽ hiển thị để bạn gửi cho nhân viên.`,
+        message: `${u} · ${rolesLabel(draft.roles)} · ${branchLabel(draft.branchId)}. Mật khẩu tạm sẽ hiển thị để bạn gửi cho nhân viên.`,
         confirmLabel: t.staffPage.submit,
       },
       async () => {
@@ -131,12 +151,13 @@ export default function StaffPage() {
             username: u,
             password: plain,
             name: draft.name.trim() || u,
-            role: draft.role,
+            roles: draft.roles,
+            primaryRole: draft.primaryRole,
             branchId: draft.branchId,
           });
           setPlainPass((prev) => ({ ...prev, [created.id]: plain }));
           notifySuccess(fill(t.staffPage.created, { user: created.username }));
-          setDraft(emptyDraft);
+          setDraft(emptyDraft());
           await reload();
           await doShare(created, plain);
         } catch {
@@ -152,10 +173,14 @@ export default function StaffPage() {
     e.preventDefault();
     if (!canManage || !editingId) return;
     setError("");
+    if (!draft.roles.length) {
+      setError("Chọn ít nhất một chức vụ.");
+      return;
+    }
     guard.ask(
       {
         title: "Lưu thay đổi nhân viên?",
-        message: `${draft.name.trim() || draft.username} · ${labelRole(draft.role)} · ${branchLabel(draft.branchId)}.`,
+        message: `${draft.name.trim() || draft.username} · ${rolesLabel(draft.roles)} · ${branchLabel(draft.branchId)}.`,
         confirmLabel: "Lưu thay đổi",
       },
       async () => {
@@ -164,12 +189,13 @@ export default function StaffPage() {
           await apiUpdateStaff({
             id: editingId,
             name: draft.name.trim() || draft.username,
-            role: draft.role,
+            roles: draft.roles,
+            primaryRole: draft.primaryRole,
             branchId: draft.branchId,
           });
           notifySuccess(t.staffPage.updated);
           setEditingId(null);
-          setDraft(emptyDraft);
+          setDraft(emptyDraft());
           await reload();
         } catch {
           throw new Error(t.staffPage.fail);
@@ -262,14 +288,69 @@ export default function StaffPage() {
   function startEdit(row: MaStaff) {
     setPasswordId(null);
     setEditingId(row.id);
+    const roles =
+      row.role === "boss"
+        ? (["owner"] as Role[])
+        : row.roles?.length
+          ? row.roles.filter((r) => r !== "boss")
+          : [row.role === "boss" ? "owner" : row.role];
     setDraft({
       name: row.name,
       username: row.username,
       password: "",
-      role: row.role === "boss" ? "owner" : row.role,
+      roles: roles.length ? roles : ["reception"],
+      primaryRole: roles.includes(row.role) && row.role !== "boss" ? row.role : roles[0],
       branchId: row.branchId,
     });
     setError("");
+  }
+
+  function RolePicker({ disabled }: { disabled?: boolean }) {
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-2">
+          {assignableRoles.map((r) => {
+            const on = draft.roles.includes(r);
+            return (
+              <button
+                key={r}
+                type="button"
+                disabled={disabled}
+                onClick={() => toggleDraftRole(r)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                  on
+                    ? "border-[var(--brand-500)] bg-[var(--brand-500)] text-white"
+                    : "border-[var(--border)] bg-white text-slate-700 hover:bg-slate-50"
+                } disabled:opacity-50`}
+              >
+                {labelRole(r)}
+              </button>
+            );
+          })}
+        </div>
+        {draft.roles.length > 1 ? (
+          <Field label="Chức vụ chính">
+            <select
+              className={inputClass}
+              value={draft.primaryRole}
+              disabled={disabled}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, primaryRole: e.target.value as Role }))
+              }
+            >
+              {draft.roles.map((r) => (
+                <option key={r} value={r}>
+                  {labelRole(r)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+        <p className="text-xs text-slate-500">
+          Có thể chọn nhiều chức vụ. Quyền thực tế = hợp các chức vụ đã chọn.
+        </p>
+      </div>
+    );
   }
 
   function startPassword(row: MaStaff) {
@@ -339,17 +420,7 @@ export default function StaffPage() {
               </div>
             </Field>
             <Field label={t.staffPage.role}>
-              <select
-                className={inputClass}
-                value={draft.role}
-                onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value as Role }))}
-              >
-                {assignableRoles.map((r) => (
-                  <option key={r} value={r}>
-                    {labelRole(r)}
-                  </option>
-                ))}
-              </select>
+              <RolePicker />
             </Field>
             <Field label={t.staffPage.branch}>
               <select
@@ -388,17 +459,7 @@ export default function StaffPage() {
             </Field>
             {!editingBoss ? (
               <Field label={t.staffPage.role}>
-                <select
-                  className={inputClass}
-                  value={draft.role}
-                  onChange={(e) => setDraft((d) => ({ ...d, role: e.target.value as Role }))}
-                >
-                  {assignableRoles.map((r) => (
-                    <option key={r} value={r}>
-                      {labelRole(r)}
-                    </option>
-                  ))}
-                </select>
+                <RolePicker />
               </Field>
             ) : null}
             <Field label={t.staffPage.branch}>
@@ -426,7 +487,7 @@ export default function StaffPage() {
                 disabled={saving}
                 onClick={() => {
                   setEditingId(null);
-                  setDraft(emptyDraft);
+                  setDraft(emptyDraft());
                 }}
               >
                 {t.staffPage.cancel}
@@ -514,7 +575,11 @@ export default function StaffPage() {
                         {u.username} · {branchLabel(u.branchId)}
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1.5">
-                        <Badge tone={isBoss ? "info" : "neutral"}>{labelRole(u.role)}</Badge>
+                        {(u.roles?.length ? u.roles : [u.role]).map((r) => (
+                          <Badge key={r} tone={r === "boss" ? "info" : "neutral"}>
+                            {labelRole(r)}
+                          </Badge>
+                        ))}
                         <Badge tone={u.status === "active" ? "ok" : "danger"}>
                           {u.status === "active" ? t.staffPage.statusActive : t.staffPage.statusInactive}
                         </Badge>

@@ -85,7 +85,7 @@ const NAV: { href: string; titleVi: string; titleEn: string; hintVi: string; hin
   { href: "/dolphin-ai", titleVi: "Dolphin AI", titleEn: "Dolphin AI", hintVi: "Ask", hintEn: "Ask" },
 ];
 
-function allowed(role: Role | undefined, href: string) {
+function allowed(role: Role | Role[] | undefined, href: string) {
   return canSeeNavHref(role, href);
 }
 
@@ -161,7 +161,7 @@ function CmdIcon({
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { lang, t } = useI18n();
   const router = useRouter();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const showMoney = canSeeMoney(role);
   const maMode = isMaStudioMode();
 

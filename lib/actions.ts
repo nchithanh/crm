@@ -827,7 +827,7 @@ export async function enrollMidCourse(input: {
 
 export async function savePromotion(input: {
   id?: string;
-  role: Role | undefined;
+  role: Role | Role[] | undefined;
   name: string;
   startDay: string;
   endDay: string;
@@ -843,7 +843,12 @@ export async function savePromotion(input: {
   active: boolean;
   note: string;
 }) {
-  if (input.role !== "owner") return "owner";
+  {
+    const roles = Array.isArray(input.role) ? input.role : input.role ? [input.role] : [];
+    if (!roles.includes("owner") && !roles.includes("boss") && !roles.includes("marketing")) {
+      return "owner";
+    }
+  }
   const name = input.name.trim();
   if (!name) return "name";
   if (!input.startDay || !input.endDay || input.endDay < input.startDay) return "date";
@@ -1295,6 +1300,16 @@ export async function createCourse(input: {
   return "";
 }
 
+export async function updateCourseCapacity(input: { id: string; capacity: number }) {
+  const course = await db.courses.get(input.id);
+  const capacity = Math.max(1, Math.round(input.capacity));
+  if (!course || capacity < 1) return "fields";
+  const seated = await db.students.where("courseId").equals(course.id).count();
+  if (capacity < seated) return "capacity";
+  await db.courses.update(course.id, { capacity });
+  return "";
+}
+
 export async function updateCourse(input: {
   id: string;
   name: string;
@@ -1302,36 +1317,100 @@ export async function updateCourse(input: {
   level: Level;
   description: string;
   teacherId: string;
+  assistantIds?: string[];
+  branchId?: string;
   roomId?: string;
+  weekdays?: number[];
   start: string;
   end: string;
+  startDay?: string;
+  sessionCount?: number;
   active: boolean;
+  capacity?: number;
 }) {
+  const name = input.name.trim();
+  if (!name || !input.teacherId) return "fields";
+  const capacity = Math.max(1, Math.round(input.capacity ?? 12));
+
+  if (isMaStudioMode()) {
+    try {
+      const { apiUpdateCourse, fetchMaCourse } = await import("@/lib/api/crm-courses");
+      const current = await fetchMaCourse(input.id).catch(() => null);
+      const seated = current?.studentCount ?? 0;
+      if (capacity < seated) return "capacity";
+      const weekdays = input.weekdays?.length ? input.weekdays : current?.weekdays ?? [];
+      if (weekdays.length === 0) return "weekday";
+      const branchId = input.branchId || current?.branchId || "";
+      if (!branchId) return "fields";
+      const startDay = input.startDay || current?.startDay || localDayKey();
+      const sessionCount = input.sessionCount ?? current?.sessionCount ?? 8;
+      const days = sessionDates(startDay, weekdays, sessionCount);
+      await apiUpdateCourse(input.id, {
+        name,
+        style: input.style.trim() || name,
+        level: input.level,
+        branchId,
+        teacherId: input.teacherId,
+        assistantIds: input.assistantIds,
+        roomId: input.roomId || "",
+        weekdays,
+        start: input.start,
+        end: input.end,
+        startDay,
+        endDay: days[days.length - 1] ?? startDay,
+        sessionCount,
+        capacity,
+        description: input.description.trim(),
+        active: input.active,
+      });
+      return "";
+    } catch (e) {
+      return e instanceof Error && e.message ? e.message : "fail";
+    }
+  }
+
   const course = await db.courses.get(input.id);
-  if (!course || !input.name.trim() || !input.teacherId) return "fields";
+  if (!course) return "fields";
+  const seated = await db.students.where("courseId").equals(course.id).count();
+  if (capacity < seated) return "capacity";
   const roomId = input.roomId ?? course.roomId;
+  const branchId = input.branchId ?? course.branchId;
+  const weekdays = input.weekdays?.length ? input.weekdays : course.weekdays;
+  if (weekdays.length === 0) return "weekday";
   if (roomId) {
     const room = await db.rooms.get(roomId);
-    if (!room || room.branchId !== course.branchId) return "room";
+    if (!room || room.branchId !== branchId) return "room";
   }
   const today = localDayKey();
   const classes = await db.classes.where("courseId").equals(course.id).toArray();
+  const startDay = input.startDay ?? course.startDay;
+  const sessionCount = input.sessionCount ?? course.sessionCount;
   await db.transaction("rw", [db.courses, db.classes, db.courseTeachers], async () => {
     await db.courses.update(course.id, {
-      name: input.name.trim(),
-      style: input.style.trim() || input.name.trim(),
+      name,
+      style: input.style.trim() || name,
       level: input.level,
       description: input.description.trim(),
       teacherId: input.teacherId,
+      branchId,
       roomId,
+      weekdays,
+      startDay,
+      sessionCount,
       start: input.start,
       end: input.end,
       active: input.active,
-      slot: slotLine(course.weekdays, input.start),
+      capacity,
+      slot: slotLine(weekdays, input.start),
     });
-    const mains = await db.courseTeachers.where("courseId").equals(course.id).filter((t) => t.role === "main").toArray();
-    if (mains[0]) await db.courseTeachers.update(mains[0].id, { teacherId: input.teacherId });
-    else await db.courseTeachers.add({ id: uid("ct"), courseId: course.id, teacherId: input.teacherId, role: "main" });
+    const links = await db.courseTeachers.where("courseId").equals(course.id).toArray();
+    for (const row of links) await db.courseTeachers.delete(row.id);
+    await db.courseTeachers.add({ id: uid("ct"), courseId: course.id, teacherId: input.teacherId, role: "main" });
+    for (const aid of input.assistantIds ?? []) {
+      if (aid && aid !== input.teacherId) {
+        await db.courseTeachers.add({ id: uid("ct"), courseId: course.id, teacherId: aid, role: "assistant" });
+      }
+    }
     for (const klass of classes) {
       if (klass.day < today || klass.status === "cancelled" || klass.status === "completed") continue;
       await db.classes.update(klass.id, {
@@ -1339,7 +1418,7 @@ export async function updateCourse(input: {
         roomId,
         start: input.start,
         end: input.end,
-        name: `${input.name.trim()} · #${klass.index}`,
+        name: `${name} · #${klass.index}`,
       });
     }
   });
@@ -1422,6 +1501,7 @@ export async function createTeacher(input: {
   phone: string;
   email?: string;
   branchId: string;
+  branchIds?: string[];
   styles: string[];
   levels: Level[];
   teacherStatus?: TeacherStatus;
@@ -1430,7 +1510,9 @@ export async function createTeacher(input: {
 }) {
   const name = input.name.trim();
   const phone = input.phone.trim();
-  if (!name || !phone || !input.branchId) return "fields";
+  const branchIds = [...new Set((input.branchIds?.length ? input.branchIds : [input.branchId]).filter(Boolean))];
+  const branchId = input.branchId || branchIds[0] || "";
+  if (!name || !phone || branchIds.length === 0) return "fields";
   if (!input.styles.length || !input.levels.length) return "skills";
   const id = uid("u");
   const count = await db.users.where("role").equals("teacher").count();
@@ -1444,7 +1526,8 @@ export async function createTeacher(input: {
     role: "teacher",
     pin: pin || `locked-${id}`,
     avatarColor: TEACHER_COLORS[count % TEACHER_COLORS.length],
-    branchId: input.branchId,
+    branchId,
+    branchIds,
     styles: input.styles,
     levels: input.levels,
     teacherStatus: input.teacherStatus ?? "active",
@@ -1459,6 +1542,7 @@ export async function updateTeacher(input: {
   phone: string;
   email?: string;
   branchId: string;
+  branchIds?: string[];
   styles: string[];
   levels: Level[];
   teacherStatus: TeacherStatus;
@@ -1468,13 +1552,16 @@ export async function updateTeacher(input: {
   const user = await db.users.get(input.id);
   const name = input.name.trim();
   const phone = input.phone.trim();
-  if (!user || user.role !== "teacher" || !name || !phone || !input.branchId) return "fields";
+  const branchIds = [...new Set((input.branchIds?.length ? input.branchIds : [input.branchId]).filter(Boolean))];
+  const branchId = input.branchId || branchIds[0] || "";
+  if (!user || user.role !== "teacher" || !name || !phone || branchIds.length === 0) return "fields";
   if (!input.styles.length || !input.levels.length) return "skills";
   const patch: Partial<User> = {
     name,
     phone,
     email: (input.email ?? "").trim() || user.email,
-    branchId: input.branchId,
+    branchId,
+    branchIds,
     styles: input.styles,
     levels: input.levels,
     teacherStatus: input.teacherStatus,

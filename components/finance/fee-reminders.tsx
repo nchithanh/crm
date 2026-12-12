@@ -19,7 +19,7 @@ import { transferQrPayload } from "@/components/finance/transfer-qr";
 
 export function FeeRemindButton() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const showMoney = canSeeMoney(role);
   const { branchId } = useStudioBranch();
   const students = useLiveQuery(() => db.students.toArray(), []) ?? [];

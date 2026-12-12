@@ -59,7 +59,7 @@ const COMPUTED_TONE: Record<MaStudentComputedStatus, "ok" | "warn" | "danger" | 
 /** Danh sách & quản lý học viên qua API MA (`/students`). */
 export function MaStudentsView() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canEdit = canManageCatalog(role);
   const seeContact = canSeeContact(role);
   const { branchId } = useStudioBranch();

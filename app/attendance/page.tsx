@@ -41,7 +41,7 @@ function last4(phone: string) {
 export default function AttendancePage() {
   const { lang, t } = useI18n();
   const guard = useConfirmAction();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const seeContact = canSeeContact(role);
   const ma = isMaStudioMode();
   const { classes, courses, rooms, users, loading: classesLoading } = useAttendanceClasses();

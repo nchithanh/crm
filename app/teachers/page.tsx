@@ -18,6 +18,7 @@ import { db } from "@/lib/db";
 import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
 import { levelLabel } from "@/lib/rules";
+import { teacherBranchIds, teacherMatchesBranch } from "@/lib/teacher-branches";
 import { cn, initials, localDayKey } from "@/lib/utils";
 import { useConfirmAction } from "@/components/confirm-action";
 import { useAuthStore } from "@/stores/auth-store";
@@ -50,7 +51,7 @@ function statusTone(status: TeacherStatus): "ok" | "warn" | "neutral" {
 
 export default function TeachersPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const maMode = isMaStudioMode();
   const canEdit = maMode ? (role === "boss" || role === "owner") : canManageCatalog(role);
   const seeContact = canSeeContact(role);
@@ -94,7 +95,7 @@ export default function TeachersPage() {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const filtered = teachers.filter((u) => {
-      if (branchId !== "all" && u.branchId !== branchId) return false;
+      if (!teacherMatchesBranch(u, branchId)) return false;
       if (status !== "all" && (u.teacherStatus ?? "active") !== status) return false;
       if (style !== "all" && !(u.styles ?? []).includes(style)) return false;
       if (!s) return true;
@@ -107,12 +108,15 @@ export default function TeachersPage() {
       const mine = new Set(courses.filter((c) => c.teacherId === id).map((c) => c.id));
       return students.filter((st) => st.status !== "paused" && mine.has(st.courseId)).length;
     };
+    const branchLabel = (u: User) => {
+      const ids = teacherBranchIds(u);
+      if (ids.length === 0) return "—";
+      return ids.map((id) => branches.find((x) => x.id === id)?.name ?? id).join(", ");
+    };
     const dir = sortDir === "asc" ? 1 : -1;
     return filtered.sort((a, b) => {
       if (sortKey === "branch") {
-        const an = branches.find((x) => x.id === a.branchId)?.name ?? "";
-        const bn = branches.find((x) => x.id === b.branchId)?.name ?? "";
-        return an.localeCompare(bn, "vi") * dir;
+        return branchLabel(a).localeCompare(branchLabel(b), "vi") * dir;
       }
       if (sortKey === "classes") return (classCount(a.id) - classCount(b.id)) * dir;
       if (sortKey === "week") return (weekCount(a.id) - weekCount(b.id)) * dir;
@@ -199,6 +203,10 @@ export default function TeachersPage() {
           </li>
           {rows.map(({ teacher, classCount, weekCount, studentCount }) => {
             const st = teacher.teacherStatus ?? "active";
+            const bIds = teacherBranchIds(teacher);
+            const bNames = bIds.length
+              ? bIds.map((id) => branches.find((b) => b.id === id)?.name ?? id).join(", ")
+              : "—";
             return (
               <li key={teacher.id}>
                 <button
@@ -213,7 +221,7 @@ export default function TeachersPage() {
                     <span className="min-w-0">
                       <span className="block truncate text-base font-semibold text-[var(--foreground)]">{teacher.name}</span>
                       <span className="mt-0.5 block truncate text-sm text-[var(--muted)] lg:hidden">
-                        {branches.find((b) => b.id === teacher.branchId)?.name ?? "—"} · {weekCount} {t.teachers.perWeek} · {studentCount} {t.nav.students}
+                        {bNames} · {weekCount} {t.teachers.perWeek} · {studentCount} {t.nav.students}
                       </span>
                       {(teacher.styles ?? []).length > 0 ? (
                         <span className="mt-1 flex flex-wrap gap-1 lg:hidden">
@@ -223,7 +231,7 @@ export default function TeachersPage() {
                     </span>
                   </span>
                   <span className="lg:hidden"><Badge tone={statusTone(st)}>{t.teachers.status[st]}</Badge></span>
-                  <span className="hidden truncate text-sm lg:block">{branches.find((b) => b.id === teacher.branchId)?.name ?? "—"}</span>
+                  <span className="hidden truncate text-sm lg:block">{bNames}</span>
                   {seeContact ? <span className="hidden truncate text-sm tabular-nums lg:block">{teacher.phone || "—"}</span> : null}
                   <span className="hidden flex-wrap gap-1 lg:flex">
                     {(teacher.styles ?? []).slice(0, 2).map((s) => <Badge key={s} tone="info">{s}</Badge>)}
@@ -300,7 +308,15 @@ function TeacherFormDrawer({
   const [email, setEmail] = useState(teacher?.email ?? "");
   const [username, setUsername] = useState(teacher?.email ?? "");
   const [password, setPassword] = useState("");
-  const [branchId, setBranchId] = useState(teacher?.branchId ?? branches[0]?.id ?? "");
+  const initialBranchIds = teacherBranchIds(teacher ?? {});
+  const [branchIds, setBranchIds] = useState<string[]>(
+    initialBranchIds.length > 0 ? initialBranchIds : (branches[0]?.id ? [branches[0].id] : []),
+  );
+  const [branchId, setBranchId] = useState(
+    teacher?.branchId && branchIds.includes(teacher.branchId)
+      ? teacher.branchId
+      : (branchIds[0] ?? ""),
+  );
   const [styles, setStyles] = useState<string[]>(teacher?.styles ?? []);
   const [customStyle, setCustomStyle] = useState("");
   const [levels, setLevels] = useState<Level[]>(teacher?.levels ?? []);
@@ -341,28 +357,44 @@ function TeacherFormDrawer({
       setError(t.teachers.needFields);
       return;
     }
+    if (branchIds.length === 0) {
+      setError(t.teachers.needFields);
+      return;
+    }
     setError("");
-    const branchName = branches.find((b) => b.id === branchId)?.name;
+    const branchNames = branchIds
+      .map((id) => branches.find((b) => b.id === id)?.name ?? id)
+      .join(", ");
     guard.ask(
       {
         title: teacher ? "Lưu thay đổi giáo viên?" : "Thêm giáo viên mới?",
-        message: `${name.trim() || "—"}${branchName ? ` · ${branchName}` : ""}. ${teacher ? "Hồ sơ giáo viên sẽ được cập nhật." : "Giáo viên sẽ được thêm vào danh sách."}`,
+        message: `${name.trim() || "—"}${branchNames ? ` · ${branchNames}` : ""}. ${teacher ? "Hồ sơ giáo viên sẽ được cập nhật." : "Giáo viên sẽ được thêm vào danh sách."}`,
         confirmLabel: teacher ? "Lưu thay đổi" : "Thêm giáo viên",
       },
       doSave,
     );
   }
 
+  function toggleBranch(id: string) {
+    setBranchIds((cur) => {
+      const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+      if (!next.includes(branchId)) setBranchId(next[0] ?? "");
+      return next;
+    });
+  }
+
   async function doSave() {
     setBusy(true);
     try {
+      const primary = branchIds.includes(branchId) ? branchId : (branchIds[0] ?? "");
       if (maMode) {
         if (teacher) {
           const updated = await apiUpdateTeacher({
             id: teacher.id,
             name,
             phone,
-            branchId,
+            branchId: primary,
+            branchIds,
             styles,
             levels,
             teacherStatus,
@@ -375,7 +407,8 @@ function TeacherFormDrawer({
             username,
             password,
             phone,
-            branchId,
+            branchId: primary,
+            branchIds,
             styles,
             levels,
             teacherStatus,
@@ -390,7 +423,8 @@ function TeacherFormDrawer({
         name,
         phone,
         email,
-        branchId,
+        branchId: primary,
+        branchIds,
         styles,
         levels,
         teacherStatus,
@@ -443,12 +477,38 @@ function TeacherFormDrawer({
               <input className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
             </Field>
           ) : null}
-          <Field label={t.common.branch}>
-            <select className={inputClass} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
-              {maMode ? <option value="">—</option> : null}
-              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
-          </Field>
+          <div>
+            <p className="text-sm text-slate-500">{t.common.branch}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {branches.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => toggleBranch(b.id)}
+                  className={cn(
+                    "rounded-xl border px-2.5 py-1.5 text-sm font-medium",
+                    branchIds.includes(b.id)
+                      ? "border-[var(--brand-500)] bg-[var(--brand-50)] text-[var(--brand-700)]"
+                      : "border-[var(--border)] text-slate-600",
+                  )}
+                >
+                  {b.name}
+                </button>
+              ))}
+              {branches.length === 0 ? <p className="text-sm text-slate-400">—</p> : null}
+            </div>
+            {branchIds.length > 1 ? (
+              <div className="mt-3">
+                <Field label="Chi nhánh chính">
+                  <select className={inputClass} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
+                    {branchIds.map((id) => (
+                      <option key={id} value={id}>{branches.find((b) => b.id === id)?.name ?? id}</option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            ) : null}
+          </div>
           <div>
             <p className="text-sm text-slate-500">{t.teachers.styles}</p>
             <div className="mt-2 flex flex-wrap gap-2">

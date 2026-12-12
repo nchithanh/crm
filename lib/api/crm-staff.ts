@@ -1,4 +1,5 @@
 import { crmFetch } from "@/lib/api/crm-client";
+import { mapCrmRole, mapCrmRoles } from "@/lib/api/crm-auth";
 import type { Role } from "@/types";
 
 import { MATRIX_ROLES } from "@/lib/access-defaults";
@@ -11,6 +12,7 @@ export type MaStaff = {
   name: string;
   username: string;
   role: Role;
+  roles: Role[];
   status: "active" | "inactive";
   branchId: string;
   avatarColor: string;
@@ -21,21 +23,20 @@ type ApiStaff = {
   name: string;
   username: string;
   role: string;
+  roles?: string[];
   status?: string;
   branch_id?: number;
   avatar_color?: string;
 };
 
-function mapRole(role: string): Role {
-  return role || "owner";
-}
-
 export function mapMaStaff(s: ApiStaff): MaStaff {
+  const role = mapCrmRole(s.role);
   return {
     id: String(s.id),
     name: s.name,
     username: s.username,
-    role: mapRole(s.role),
+    role,
+    roles: mapCrmRoles(s.roles, s.role),
     status: s.status === "inactive" ? "inactive" : "active",
     branchId: s.branch_id && s.branch_id > 0 ? String(s.branch_id) : "",
     avatarColor: s.avatar_color?.trim() || "#6554C0",
@@ -51,16 +52,20 @@ export async function apiCreateStaff(input: {
   username: string;
   password: string;
   name?: string;
-  role: Role;
+  roles: Role[];
+  primaryRole?: Role;
   branchId?: string;
 }): Promise<MaStaff> {
+  const roles = input.roles.length ? input.roles : (["reception"] as Role[]);
+  const primary = input.primaryRole && roles.includes(input.primaryRole) ? input.primaryRole : roles[0];
   const res = await crmFetch<{ data: ApiStaff }>("/staff", {
     method: "POST",
     body: JSON.stringify({
       username: input.username,
       password: input.password,
       name: input.name ?? "",
-      role: input.role,
+      roles,
+      primary_role: primary,
       branch_id: input.branchId ? Number(input.branchId) : 0,
     }),
   });
@@ -70,13 +75,17 @@ export async function apiCreateStaff(input: {
 export async function apiUpdateStaff(input: {
   id: string;
   name?: string;
-  role?: Role;
+  roles?: Role[];
+  primaryRole?: Role;
   branchId?: string;
   status?: "active" | "inactive";
 }): Promise<MaStaff> {
-  const body: Record<string, string | number> = {};
+  const body: Record<string, string | number | string[]> = {};
   if (input.name !== undefined) body.name = input.name;
-  if (input.role !== undefined) body.role = input.role;
+  if (input.roles !== undefined) {
+    body.roles = input.roles;
+    if (input.primaryRole) body.primary_role = input.primaryRole;
+  }
   if (input.branchId !== undefined) body.branch_id = input.branchId ? Number(input.branchId) : 0;
   if (input.status !== undefined) body.status = input.status;
 

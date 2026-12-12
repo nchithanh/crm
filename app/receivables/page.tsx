@@ -17,7 +17,7 @@ import { useStudioBranch } from "@/stores/branch-store";
 
 export default function FinanceDebtsPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const { installments, payments, students, reload, loading } = useFinanceData();
   const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();

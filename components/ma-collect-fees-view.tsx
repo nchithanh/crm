@@ -27,7 +27,7 @@ const METHOD_LABELS: Record<MaPaymentMethod, string> = {
 };
 
 export function MaCollectFeesView() {
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const { branchId } = useStudioBranch();
   const searchParams = useSearchParams();
   const initialId = searchParams.get("installmentId") || "";

@@ -82,17 +82,17 @@ export default function MenuPage() {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const accessRev = useAccessStore((s) => s.revision);
-  const topItems = NAV_TOP.filter((item) => canSeeNavHref(user?.role, item.href));
+  const topItems = NAV_TOP.filter((item) => canSeeNavHref(user?.roles?.length ? user.roles : user?.role, item.href));
   const groups = [...NAV_GROUPS, NAV_SYSTEM]
     .map((group) => {
-      const items = group.items.filter((item) => canSeeNavHref(user?.role, item.href));
-      if (group.title === "system" && canSeeNavHref(user?.role, NAV_MA_STAFF.href)) {
+      const items = group.items.filter((item) => canSeeNavHref(user?.roles?.length ? user.roles : user?.role, item.href));
+      if (group.title === "system" && canSeeNavHref(user?.roles?.length ? user.roles : user?.role, NAV_MA_STAFF.href)) {
         return { ...group, items: [...items, NAV_MA_STAFF] };
       }
       return { ...group, items };
     })
     .filter((group) => group.items.length > 0);
-  const showAi = !maMode && canSeeNavHref(user?.role, NAV_AI.href);
+  const showAi = !maMode && canSeeNavHref(user?.roles?.length ? user.roles : user?.role, NAV_AI.href);
   void accessRev;
 
   return (

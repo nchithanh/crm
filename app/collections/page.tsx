@@ -18,7 +18,7 @@ import type { PayMethod } from "@/types";
 
 export default function FinanceLedgerPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const { payments, students, loading } = useFinanceData();
   const ma = isMaStudioMode();
   const { branchId } = useStudioBranch();

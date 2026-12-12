@@ -30,7 +30,7 @@ function bucket(hold: Hold, today: string): Exclude<Tab, "all"> {
 export default function HoldsPage() {
   const { lang, t } = useI18n();
   const user = useAuthStore((s) => s.user);
-  const manager = canApproveHold(user?.role);
+  const manager = canApproveHold(user?.roles?.length ? user.roles : user?.role);
   const ma = isMaStudioMode();
   const { views, loading, decide, reload } = useHoldsData();
   const [tab, setTab] = useState<Tab>("pending");
@@ -133,7 +133,7 @@ export default function HoldsPage() {
           <h1 className="crm-page-title">{t.hold.title}</h1>
           <p className="mt-1 text-sm text-slate-500">{t.hold.lead}</p>
         </div>
-        {ma && canRequestHold(user?.role) ? <MaHoldRequestButton onCreated={reload} /> : null}
+        {ma && canRequestHold(user?.roles?.length ? user.roles : user?.role) ? <MaHoldRequestButton onCreated={reload} /> : null}
       </div>
       {message ? <p className="mt-3 rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700">{message}</p> : null}
       <div className="mt-4 flex gap-2 overflow-x-auto">

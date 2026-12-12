@@ -38,7 +38,7 @@ function DemoFinanceCollectPage() {
   const { t } = useI18n();
   const guard = useConfirmAction();
   const user = useAuthStore((s) => s.user);
-  const role = user?.role;
+  const role = user?.roles?.length ? user.roles : user?.role;
   const settings = useLiveQuery(() => db.settings.toCollection().first(), []);
   const rows = useLiveQuery(() => db.installments.toArray(), []) ?? [];
   const payments = useLiveQuery(() => db.payments.toArray(), []) ?? [];

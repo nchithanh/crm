@@ -15,4 +15,10 @@ Ma trận Boss: `/settings/access` → `PUT /crm/{org}/access`.
 - Staff dropdown gồm role custom; quyền cứng FE (`canSeeMoney`…) resolve qua `roleBase()` = `base` của custom.
 - Demo Dexie: không tạo custom (chỉ MA).
 
-Chi tiết API: backend `context/crm/access.md`.
+## Multi-role (1 user · nhiều chức vụ)
+
+- BE lưu `organization_user_roles`; API trả `role` (primary) + `roles[]`.
+- FE: `User.roles`, form `/staff` chọn nhiều chip; `hasNavAny` / `canSeeMoney(roles)` / `isMaAllowedPath(roles)` = **union**.
+- Boss không gắn kèm role khác.
+
+Chi tiết API: backend `context/crm/access.md` · `staff.md`.

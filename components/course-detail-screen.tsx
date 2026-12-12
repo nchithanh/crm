@@ -4,6 +4,7 @@ import Link from "next/link";
 import { EntityRef } from "@/components/entity-ref";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
+import { CourseCreateDrawer } from "@/components/course-create-drawer";
 import { CourseGenerateClassesDrawer } from "@/components/course-generate-classes-drawer";
 import { Badge, Button } from "@/components/ui";
 import { canCourseAction, canSeeTab } from "@/lib/access";
@@ -32,8 +33,9 @@ export type CourseDetailSource =
 
 export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canGenerate = canCourseAction(role, "generate");
+  const canEdit = canCourseAction(role, "edit");
   const demoId = source.kind === "demo-id" ? source.id : "";
   const maCode = source.kind === "ma-code" ? source.code.trim() : "";
   const dexieCourse = useLiveQuery(
@@ -83,6 +85,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const [maBranches, setMaBranches] = useState<Branch[]>([]);
   const [maRooms, setMaRooms] = useState<Room[]>([]);
   const [genOpen, setGenOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [maTick, setMaTick] = useState(0);
 
   const reloadMa = useCallback(async () => {
@@ -151,8 +154,18 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     return <p className="text-sm text-slate-500">{t.common.notFound}</p>;
   }
 
-  const branch = branches.find((b) => b.id === course.branchId);
-  const room = rooms.find((r) => r.id === course.roomId);
+  const activeCourse = course;
+  const branch = branches.find((b) => b.id === activeCourse.branchId);
+  const room = rooms.find((r) => r.id === activeCourse.roomId);
+  const seatedCount = isMa
+    ? (maCourse && "studentCount" in maCourse ? (maCourse.studentCount ?? 0) : 0)
+    : students.length;
+  const editCoursePayload = {
+    ...activeCourse,
+    teachers: isMa ? (maCourse?.teachers ?? []) : teachers,
+    classesGenerated: isMa ? Boolean(maCourse?.classesGenerated) : sortedClasses.length > 0,
+    studentCount: seatedCount,
+  };
 
   const tabLabel: Record<Tab, string> = {
     overview: t.nav.overview,
@@ -201,6 +214,11 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canEdit ? (
+            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+              {t.access.courseEdit}
+            </Button>
+          ) : null}
           {isMa && canGenerate && !maGenerated ? (
             <Button type="button" onClick={() => setGenOpen(true)}>
               {t.catalog.genCta}
@@ -221,6 +239,33 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
           ) : null}
         </div>
       </header>
+
+      {editOpen && canEdit ? (
+        <CourseCreateDrawer
+          teachers={users
+            .filter(
+              (u) =>
+                u.id === activeCourse.teacherId ||
+                u.role === "teacher" ||
+                (u.roles ?? []).includes("teacher"),
+            )
+            .map((u) => ({ id: u.id, name: u.name }))}
+          rooms={rooms}
+          branches={branches}
+          initialBranch={activeCourse.branchId}
+          course={editCoursePayload}
+          minCapacity={seatedCount}
+          upcomingClassCount={
+            sortedClasses.filter(
+              (c) => c.day >= today && c.status !== "cancelled" && c.status !== "completed",
+            ).length
+          }
+          onClose={() => setEditOpen(false)}
+          onSaved={() => {
+            if (isMa) setMaTick((n) => n + 1);
+          }}
+        />
+      ) : null}
 
       {genOpen && isMa ? (
         <CourseGenerateClassesDrawer

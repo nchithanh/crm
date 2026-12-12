@@ -93,60 +93,50 @@ function isMaSchedulePath(pathname: string) {
   return path === "/schedule" || path.startsWith("/schedule/");
 }
 
-/** Path MA được phép theo role. */
-export function isMaAllowedPath(pathname: string, role?: Role) {
+/** Path MA được phép theo role (hoặc union nhiều role). */
+export function isMaAllowedPath(pathname: string, role?: Role | Role[]) {
+  const roles = asRoles(role);
+  const hasBoss = roles.includes("boss");
   if (isMaOverviewPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "overview");
+    return hasBoss || hasNavAny(roles, "overview");
   }
   if (isMaSchedulePath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "schedule");
+    return hasBoss || hasNavAny(roles, "schedule");
   }
   if (isMaTasksPath(pathname)) return true;
-  if (isMaStaffPath(pathname) && role === "boss") return true;
+  if (isMaStaffPath(pathname) && hasBoss) return true;
   if (isMaAccessPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "access");
+    return hasBoss || hasNavAny(roles, "access");
   }
   if (isMaCoursesPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "courses");
+    return hasBoss || hasNavAny(roles, "courses");
   }
-  if (isMaShootPath(pathname)) return useAccessStore.getState().hasNav(role, "shootSchedule");
+  if (isMaShootPath(pathname)) return hasNavAny(roles, "shootSchedule");
   if (isMaRoomsPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "rooms");
+    return hasBoss || hasNavAny(roles, "rooms");
   }
   if (isMaTeachersPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "teachers");
+    return hasBoss || hasNavAny(roles, "teachers");
   }
   if (isMaClassesPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "classes");
+    return hasBoss || hasNavAny(roles, "classes");
   }
   if (isMaSubscriptionsPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "packages");
+    return hasBoss || hasNavAny(roles, "packages");
   }
   if (isMaStudentsPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "students");
+    return hasBoss || hasNavAny(roles, "students");
   }
   if (isMaMidEnrollPath(pathname)) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, "midEnroll");
+    return hasBoss || hasNavAny(roles, "midEnroll");
   }
   const financeKey = isMaFinancePath(pathname);
   if (financeKey) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, financeKey);
+    return hasBoss || hasNavAny(roles, financeKey);
   }
   const opsKey = isMaOpsPath(pathname);
   if (opsKey) {
-    if (role === "boss") return true;
-    return useAccessStore.getState().hasNav(role, opsKey);
+    return hasBoss || hasNavAny(roles, opsKey);
   }
   return false;
 }
@@ -171,79 +161,120 @@ export function roleBase(role: Role | undefined): string | undefined {
   return useAccessStore.getState().baseOf(role) ?? undefined;
 }
 
-function baseIn(role: Role | undefined, allowed: string[]) {
-  const base = roleBase(role);
-  return Boolean(base && allowed.includes(base));
+/** Chuẩn hóa 1 role hoặc mảng role (multi-role session). */
+export function asRoles(roleOrRoles: Role | Role[] | undefined | null): Role[] {
+  if (!roleOrRoles) return [];
+  if (Array.isArray(roleOrRoles)) {
+    const out: Role[] = [];
+    for (const r of roleOrRoles) {
+      if (r && !out.includes(r)) out.push(r);
+    }
+    return out;
+  }
+  return [roleOrRoles];
 }
 
+/** Roles hiệu lực của user đăng nhập (fallback `[role]`). */
+export function userRoles(user: { role: Role; roles?: Role[] } | null | undefined): Role[] {
+  if (!user) return [];
+  if (user.roles?.length) return asRoles(user.roles);
+  return user.role ? [user.role] : [];
+}
+
+function baseIn(roleOrRoles: Role | Role[] | undefined, allowed: string[]) {
+  return asRoles(roleOrRoles).some((role) => {
+    const base = roleBase(role);
+    return Boolean(base && allowed.includes(base));
+  });
+}
+
+/** Nav: true nếu bất kỳ role nào được mở (boss luôn true). */
+export function hasNavAny(roleOrRoles: Role | Role[] | undefined, key: AccessNavKey) {
+  const roles = asRoles(roleOrRoles);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasNav(r, key));
+}
+
+type RoleArg = Role | Role[] | undefined;
+
 /** Xin bảo lưu (tạo phiếu) — khớp backend HoldService. */
-export function canRequestHold(role: Role | undefined) {
+export function canRequestHold(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Đặt phòng thuê — khớp backend RoomBookingService. */
-export function canBookRoom(role: Role | undefined) {
+export function canBookRoom(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Tạo / tắt bán SKU (gói bán). */
-export function canManageSku(role: Role | undefined) {
+export function canManageSku(role: RoleArg) {
   return baseIn(role, ["boss", "owner"]);
 }
 
 /** Bán gói cho học viên và hủy subscription. */
-export function canSellSubscription(role: Role | undefined) {
+export function canSellSubscription(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception"]);
 }
 
-export function canSeeContact(role: Role | undefined) {
+export function canSeeContact(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception", "marketing"]);
 }
 
-export function canSeeMoney(role: Role | undefined) {
+export function canSeeMoney(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception", "accountant"]);
 }
 
-export function canApproveHold(role: Role | undefined) {
+export function canApproveHold(role: RoleArg) {
   return baseIn(role, ["boss", "owner"]);
 }
 
-export function canEditSchedule(role: Role | undefined) {
+export function canEditSchedule(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "teacher"]);
 }
 
-export function canCollect(role: Role | undefined) {
+export function canCollect(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception", "accountant"]);
 }
 
-export function canManageCatalog(role: Role | undefined) {
+export function canManageCatalog(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "reception"]);
 }
 
 /** Write khóa theo ma trận `courses.actions` (Boss luôn true). */
-export function canCourseAction(role: Role | undefined, key: CourseAccessKey) {
-  return useAccessStore.getState().hasCourseAction(role, key);
+export function canCourseAction(role: RoleArg, key: CourseAccessKey) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasCourseAction(r, key));
 }
 
 /** Tạo task theo ma trận (Boss luôn true). */
-export function canCreateTasks(role: Role | undefined) {
-  return useAccessStore.getState().hasTaskAction(role, "create");
+export function canCreateTasks(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "create"));
 }
 
 /** Tạo / xóa task theo ma trận (Boss luôn true). */
-export function canManageTasks(role: Role | undefined) {
+export function canManageTasks(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
   const store = useAccessStore.getState();
-  return store.hasTaskAction(role, "create") || store.hasTaskAction(role, "delete");
+  return roles.some((r) => store.hasTaskAction(r, "create") || store.hasTaskAction(r, "delete"));
 }
 
 /** Xem mọi tác vụ — Boss luôn; role khác theo ma trận Phạm vi xem. */
-export function canSeeAllTasks(role: Role | undefined) {
-  return useAccessStore.getState().taskVisibility(role) === "all";
+export function canSeeAllTasks(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().taskVisibility(r) === "all");
 }
 
 /** Tạo·sửa·xóa nhóm việc theo ma trận. */
-export function canManageTaskParents(role: Role | undefined) {
-  return useAccessStore.getState().hasTaskAction(role, "manageParents");
+export function canManageTaskParents(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "manageParents"));
 }
 
 /** Người chịu trách nhiệm làm task (assignee). */
@@ -263,21 +294,26 @@ export function isTaskVerifier(task: { verifierId?: string }, userId?: string) {
 
 /** Sửa nội dung field: Boss, verifier (cố định), hoặc role được Boss cấp `editFields`. */
 export function canEditTaskFields(
-  role: Role | undefined,
+  role: RoleArg,
   task: { verifierId?: string },
   userId?: string,
 ) {
-  if (role === "boss") return true;
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
   if (isTaskVerifier(task, userId)) return true;
-  return useAccessStore.getState().hasTaskAction(role, "editFields");
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "editFields"));
 }
 
-export function canChangeTaskStatus(role: Role | undefined) {
-  return useAccessStore.getState().hasTaskAction(role, "changeStatus");
+export function canChangeTaskStatus(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "changeStatus"));
 }
 
-export function canCommentTask(role: Role | undefined) {
-  return useAccessStore.getState().hasTaskAction(role, "comment");
+export function canCommentTask(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "comment"));
 }
 
 /**
@@ -286,7 +322,7 @@ export function canCommentTask(role: Role | undefined) {
  * Không gồm create/delete — CTA tạo không được mở quyền đụng mọi task.
  */
 export function canTouchTask(
-  role: Role | undefined,
+  role: RoleArg,
   task: { assigneeId?: string; assigneeIds?: string[]; verifierId?: string },
   userId?: string,
 ) {
@@ -297,26 +333,29 @@ export function canTouchTask(
 
 /** Done: Boss, verifier (cố định), hoặc role được cấp `markDone`. */
 export function canMarkTaskDone(
-  role: Role | undefined,
+  role: RoleArg,
   task: { verifierId?: string },
   userId?: string,
 ) {
-  if (role === "boss") return true;
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
   if (isTaskVerifier(task, userId)) return true;
-  return useAccessStore.getState().hasTaskAction(role, "markDone");
+  return roles.some((r) => useAccessStore.getState().hasTaskAction(r, "markDone"));
 }
 
-export function canManagePaymentAccounts(role: Role | undefined) {
+export function canManagePaymentAccounts(role: RoleArg) {
   return baseIn(role, ["boss", "owner"]);
 }
 
 /** Thêm / sửa / xóa lịch quay — không áp dụng chế độ MA (xem `isMaStudioMode` ở trang). */
-export function canManagePromotions(role: Role | undefined) {
+export function canManagePromotions(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "marketing"]);
 }
 
-export function canEditAccessMatrix(role: Role | undefined) {
-  return useAccessStore.getState().canEditMatrix(role);
+export function canEditAccessMatrix(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().canEditMatrix(r));
 }
 
 /** Map path → nav key trong ma trận. null = luôn cho phép nếu đã đăng nhập (vd /menu). */
@@ -357,47 +396,52 @@ export function hrefToNavKey(href: string): AccessNavKey | null {
   return pathToNavKey(href);
 }
 
-export function canAccessPath(role: Role | undefined, pathname: string) {
-  if (!role) return false;
+export function canAccessPath(role: RoleArg, pathname: string) {
+  const roles = asRoles(role);
+  if (!roles.length) return false;
   const path = normalizePath(pathname);
   if (path === "/login" || path === "/choose-vertical") return true;
   if (isMaStudioMode()) {
     if (path === "/menu") return true;
-    return isMaAllowedPath(path, role);
+    return isMaAllowedPath(path, roles);
   }
-  if (role === "boss") return true;
+  if (roles.includes("boss")) return true;
   if (path === "/menu") return true;
   if (isMaStaffPath(path)) return false;
   const key = pathToNavKey(path);
   if (!key) return true;
-  return useAccessStore.getState().hasNav(role, key);
+  return hasNavAny(roles, key);
 }
 
-export function canSeeNavHref(role: Role | undefined, href: string) {
-  if (!role) return false;
-  if (isMaStudioMode()) return isMaAllowedPath(href, role);
+export function canSeeNavHref(role: RoleArg, href: string) {
+  const roles = asRoles(role);
+  if (!roles.length) return false;
+  if (isMaStudioMode()) return isMaAllowedPath(href, roles);
   if (isMaStaffPath(href)) return false;
-  if (role === "boss") return true;
+  if (roles.includes("boss")) return true;
   const key = hrefToNavKey(href);
   if (!key) return true;
-  return useAccessStore.getState().hasNav(role, key);
+  return hasNavAny(roles, key);
 }
 
-export function canSeeTab(role: Role | undefined, key: TabKey) {
-  return useAccessStore.getState().hasTab(role, key);
+export function canSeeTab(role: RoleArg, key: TabKey) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => useAccessStore.getState().hasTab(r, key));
 }
 
 /** Trang về khi role không vào được path hiện tại. */
-export function homePathForRole(role: Role | undefined) {
-  if (!role) return "/login";
+export function homePathForRole(role: RoleArg) {
+  const roles = asRoles(role);
+  if (!roles.length) return "/login";
   if (isMaStudioMode()) {
-    if (role === "boss" || useAccessStore.getState().hasNav(role, "overview")) return "/overview";
-    if (useAccessStore.getState().hasNav(role, "schedule")) return "/schedule";
+    if (roles.includes("boss") || hasNavAny(roles, "overview")) return "/overview";
+    if (hasNavAny(roles, "schedule")) return "/schedule";
     return "/tasks";
   }
   for (const key of ACCESS_NAV_KEYS) {
     if (key === "access") continue;
-    if (!useAccessStore.getState().hasNav(role, key)) continue;
+    if (!hasNavAny(roles, key)) continue;
     if (key === "overview") return "/overview";
     if (key === "schedule") return "/schedule";
     if (key === "students") return "/students";

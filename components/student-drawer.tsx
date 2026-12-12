@@ -38,7 +38,7 @@ export function StudentDrawer({
   const { lang, t } = useI18n();
   const guard = useConfirmAction();
   const user = useAuthStore((s) => s.user);
-  const role = user?.role;
+  const role = user?.roles?.length ? user.roles : user?.role;
   const users = useLiveQuery(() => db.users.toArray(), []) ?? [];
   const seeContact = canSeeContact(role);
   const seeMoney = canSeeMoney(role);

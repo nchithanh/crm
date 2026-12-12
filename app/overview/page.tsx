@@ -201,7 +201,7 @@ function phaseLabel(start: string) {
 export default function DashboardPage() {
   const { t } = useI18n();
   const user = useAuthStore((s) => s.user);
-  const role = user?.role;
+  const role = user?.roles?.length ? user.roles : user?.role;
   const userName = user?.name ?? "";
   const showMoney = canSeeMoney(role);
   const maMode = isMaStudioMode();
@@ -401,7 +401,16 @@ export default function DashboardPage() {
       return present / marks.length < 0.7;
     });
 
-    const teacherIds = new Set(users.filter((u) => u.role === "teacher" && (branchId === "all" || u.branchId === branchId || !u.branchId)).map((u) => u.id));
+    const teacherIds = new Set(
+      users
+        .filter((u) => {
+          if (u.role !== "teacher") return false;
+          if (branchId === "all") return true;
+          const ids = u.branchIds?.length ? u.branchIds : u.branchId ? [u.branchId] : [];
+          return ids.length === 0 || ids.includes(branchId);
+        })
+        .map((u) => u.id),
+    );
     const busyTeachers = new Set(todaySessions.map((s) => s.teacherId).filter(Boolean));
     const teacherBusy = [...teacherIds].filter((id) => busyTeachers.has(id)).length;
     const teacherFree = Math.max(0, teacherIds.size - teacherBusy);

@@ -30,7 +30,7 @@ type Row = {
 export default function CoursesPage() {
   const { t } = useI18n();
   const maMode = isMaStudioMode();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canEdit = canCourseAction(role, "create");
   const dexieCourses = useLiveQuery(() => db.courses.toArray(), []) ?? [];
   const dexieClasses = useLiveQuery(() => db.classes.toArray(), []) ?? [];

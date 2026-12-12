@@ -76,7 +76,7 @@ function mondayOf(offsetWeeks: number) {
 export default function SchedulePage() {
   const { lang, t } = useI18n();
   const user = useAuthStore((s) => s.user);
-  const canEdit = canEditSchedule(user?.role);
+  const canEdit = canEditSchedule(user?.roles?.length ? user.roles : user?.role);
   const maMode = isMaStudioMode();
   const maData = useMaCatalogData();
 

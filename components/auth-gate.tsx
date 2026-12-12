@@ -100,7 +100,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
       return;
     }
     if (user && isAuthEntry(path)) {
-      router.replace(homePathForRole(user.role));
+      router.replace(homePathForRole(user.roles?.length ? user.roles : user.role));
     }
   }, [hydrated, user?.id, user?.role, path, router, vertical, publicJoin]);
 
