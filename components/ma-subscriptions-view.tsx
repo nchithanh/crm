@@ -27,7 +27,7 @@ function errorText(e: unknown) {
 export function MaSubscriptionsView() {
   const { t } = useI18n();
   const m = t.pages.subMa;
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canSku = canManageSku(role);
   const canSell = canSellSubscription(role);
   const { courses } = useMaCatalogData();

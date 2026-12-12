@@ -76,10 +76,16 @@ export type User = {
   name: string;
   email: string;
   phone: string;
+  /** Primary role (JWT / tương thích). */
   role: Role;
+  /** Toàn bộ chức vụ — quyền FE = union. Thiếu → `[role]`. */
+  roles?: Role[];
   pin: string;
   avatarColor: string;
+  /** Primary chi nhánh (compat). Thiếu / rỗng + branchIds rỗng = mọi CN. */
   branchId?: string;
+  /** Toàn bộ chi nhánh GV (multi-branch). Thiếu → `[branchId]` nếu có. */
+  branchIds?: string[];
   styles?: string[];
   levels?: Level[];
   teacherStatus?: TeacherStatus;

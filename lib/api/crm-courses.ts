@@ -103,7 +103,7 @@ export async function fetchMaCourseByCode(code: string): Promise<MaCourse> {
   return mapMaCourse(res.data);
 }
 
-export async function apiCreateCourse(input: {
+export type CourseWriteInput = {
   name: string;
   style?: string;
   level: Level;
@@ -120,27 +120,65 @@ export async function apiCreateCourse(input: {
   capacity?: number;
   durationMonths?: number;
   description?: string;
-}): Promise<MaCourse> {
+  active?: boolean;
+};
+
+function courseWriteBody(input: CourseWriteInput) {
+  return {
+    name: input.name.trim(),
+    style: input.style,
+    level: input.level,
+    branch_id: Number(input.branchId),
+    teacher_id: Number(input.teacherId),
+    assistant_ids: (input.assistantIds ?? []).map(Number).filter((n) => n > 0),
+    room_id: input.roomId ? Number(input.roomId) : 0,
+    weekdays: input.weekdays,
+    start: input.start,
+    end: input.end,
+    start_day: input.startDay,
+    end_day: input.endDay || null,
+    session_count: input.sessionCount ?? 8,
+    capacity: input.capacity ?? 12,
+    duration_months: input.durationMonths ?? 1,
+    description: input.description ?? "",
+    ...(input.active !== undefined ? { active: input.active } : {}),
+  };
+}
+
+export async function apiCreateCourse(input: CourseWriteInput): Promise<MaCourse> {
   const res = await crmFetch<{ data: ApiCourse }>("/courses", {
     method: "POST",
-    body: JSON.stringify({
-      name: input.name,
-      style: input.style,
-      level: input.level,
-      branch_id: Number(input.branchId),
-      teacher_id: Number(input.teacherId),
-      assistant_ids: (input.assistantIds ?? []).map(Number).filter((n) => n > 0),
-      room_id: input.roomId ? Number(input.roomId) : 0,
-      weekdays: input.weekdays,
-      start: input.start,
-      end: input.end,
-      start_day: input.startDay,
-      end_day: input.endDay || null,
-      session_count: input.sessionCount ?? 8,
-      capacity: input.capacity ?? 12,
-      duration_months: input.durationMonths ?? 1,
-      description: input.description ?? "",
-    }),
+    body: JSON.stringify(courseWriteBody(input)),
+  });
+  return mapMaCourse(res.data);
+}
+
+/** PATCH khóa — partial hoặc full write fields. */
+export async function apiUpdateCourse(id: string, input: Partial<CourseWriteInput>): Promise<MaCourse> {
+  const body: Record<string, unknown> = {};
+  if (input.name !== undefined) body.name = input.name.trim();
+  if (input.style !== undefined) body.style = input.style;
+  if (input.level !== undefined) body.level = input.level;
+  if (input.branchId !== undefined) body.branch_id = Number(input.branchId);
+  if (input.teacherId !== undefined) body.teacher_id = Number(input.teacherId);
+  if (input.assistantIds !== undefined) {
+    body.assistant_ids = input.assistantIds.map(Number).filter((n) => n > 0);
+  }
+  if (input.roomId !== undefined) body.room_id = input.roomId ? Number(input.roomId) : 0;
+  if (input.weekdays !== undefined) body.weekdays = input.weekdays;
+  if (input.start !== undefined) body.start = input.start;
+  if (input.end !== undefined) body.end = input.end;
+  if (input.startDay !== undefined) body.start_day = input.startDay;
+  if (input.endDay !== undefined) body.end_day = input.endDay || null;
+  if (input.sessionCount !== undefined) body.session_count = input.sessionCount;
+  if (input.capacity !== undefined) body.capacity = Math.max(1, Math.round(input.capacity));
+  if (input.durationMonths !== undefined) body.duration_months = input.durationMonths;
+  if (input.description !== undefined) body.description = input.description;
+  if (input.active !== undefined) body.active = input.active;
+
+  const res = await crmFetch<{ data: ApiCourse }>(`/courses/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
   });
   return mapMaCourse(res.data);
 }

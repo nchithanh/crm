@@ -11,6 +11,7 @@ export type CrmLoginResponse = {
     phone?: string;
     avatar_color?: string;
     role: string;
+    roles?: string[];
   };
   organization: {
     id: number;
@@ -22,11 +23,29 @@ export type CrmLoginResponse = {
 const CRM_ROLES: Role[] = ["boss", "owner", "reception", "teacher", "marketing", "accountant"];
 
 export function mapCrmRole(role: string): Role {
-  const r = role.toLowerCase();
-  if (CRM_ROLES.includes(r as Role)) return r as Role;
-  if (r === "manager") return "owner";
-  if (r === "cashier") return "reception";
-  return "owner";
+  const r = role.trim();
+  if (!r) return "owner";
+  const lower = r.toLowerCase();
+  if (CRM_ROLES.includes(lower as Role)) return lower as Role;
+  if (lower === "manager") return "owner";
+  if (lower === "cashier") return "reception";
+  // Custom merchant role — giữ nguyên id slug.
+  return r;
+}
+
+export function mapCrmRoles(roles: string[] | undefined, primary: string): Role[] {
+  const list = (roles?.length ? roles : [primary])
+    .map((r) => mapCrmRole(r))
+    .filter(Boolean);
+  const uniq: Role[] = [];
+  for (const r of list) {
+    if (!uniq.includes(r)) uniq.push(r);
+  }
+  const p = mapCrmRole(primary);
+  if (uniq.includes(p)) {
+    return [p, ...uniq.filter((r) => r !== p)];
+  }
+  return uniq.length ? uniq : [p];
 }
 
 /** POST /crm/login — lỗi mạng hoặc non-OK → throw Error(message | bad-credentials). */

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { crmLogin, mapCrmRole } from "@/lib/api/crm-auth";
+import { crmLogin, mapCrmRole, mapCrmRoles } from "@/lib/api/crm-auth";
 import { fetchMyProfile } from "@/lib/api/crm-profile";
 import { clearCrmSession, saveCrmSession } from "@/lib/api/crm-session";
 import { getStoredAuthMode } from "@/lib/auth-mode";
@@ -58,6 +58,7 @@ export const useAuthStore = create<AuthState>()(
           email: `${data.user.username}@${data.organization.code}`,
           phone: data.user.phone ?? "",
           role: mapCrmRole(data.user.role),
+          roles: mapCrmRoles(data.user.roles, data.user.role),
           pin: "",
           avatarColor: data.user.avatar_color?.trim() || "#6554C0",
         };
@@ -90,13 +91,17 @@ export const useAuthStore = create<AuthState>()(
             return;
           }
           const role = mapCrmRole(profile.role);
+          const roles = mapCrmRoles(profile.roles, profile.role);
           const prev = get().user;
           if (prev) {
             const name = profile.name || prev.name;
             const phone = profile.phone;
             const avatarColor = profile.avatarColor || prev.avatarColor;
+            const rolesChanged =
+              (prev.roles ?? [prev.role]).join("|") !== roles.join("|");
             const changed =
               prev.role !== role ||
+              rolesChanged ||
               prev.name !== name ||
               prev.phone !== phone ||
               prev.avatarColor !== avatarColor;
@@ -107,6 +112,7 @@ export const useAuthStore = create<AuthState>()(
                   name,
                   phone,
                   role,
+                  roles,
                   avatarColor,
                 },
               });

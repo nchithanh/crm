@@ -18,7 +18,7 @@ export default function CampaignDetailPage() {
   const { lang, t } = useI18n();
   const params = useParams();
   const id = String(params.id ?? "");
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const manage = canManagePromotions(role);
   const post = useLiveQuery(() => (id ? db.socialPosts.get(id) : undefined), [id]);
   const leads = useLiveQuery(() => (id ? db.leads.where("postId").equals(id).toArray() : []), [id]) ?? [];

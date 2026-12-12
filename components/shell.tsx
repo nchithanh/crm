@@ -177,9 +177,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [maMode]);
   const branches = maMode ? maBranches : dexieBranches;
   const { branchId, setBranchId } = useStudioBranch();
-  const seeReport = canSeeMoney(user?.role);
-  const canEnroll = user?.role === "boss" || user?.role === "owner" || user?.role === "reception";
-  const collect = canCollect(user?.role);
+  const myRoles = useMemo(
+    () => (user ? (user.roles?.length ? user.roles : [user.role]) : []),
+    [user],
+  );
+  const myRolesKey = myRoles.join("|");
+  const seeReport = canSeeMoney(myRoles);
+  const canEnroll =
+    myRoles.includes("boss") ||
+    myRoles.includes("owner") ||
+    myRoles.includes("reception");
+  const collect = canCollect(myRoles);
   const branchQuery = branchId !== "all" ? `?branch=${branchId}` : "";
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -271,21 +279,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [paletteOpen]);
 
   useEffect(() => {
-    if (!user?.role) return;
-    if (!canAccessPath(user.role, path)) {
-      router.replace(homePathForRole(user.role));
+    if (!myRoles.length) return;
+    if (!canAccessPath(myRoles, path)) {
+      router.replace(homePathForRole(myRoles));
     }
-  }, [user?.role, path, router, accessRev]);
+  }, [myRolesKey, path, router, accessRev]); // eslint-disable-line react-hooks/exhaustive-deps -- myRolesKey
 
   const visibleGroups = useMemo(
     () =>
       [...NAV_GROUPS, NAV_SYSTEM]
         .map((group) => ({
           ...group,
-          items: group.items.filter((item) => canSeeNavHref(user?.role, item.href)),
+          items: group.items.filter((item) => canSeeNavHref(myRoles, item.href)),
         }))
         .filter((group) => group.items.length > 0),
-    [user?.role, accessRev],
+    [myRolesKey, accessRev], // eslint-disable-line react-hooks/exhaustive-deps -- myRolesKey
   );
 
   const ctas = (extra: string) => (
@@ -360,10 +368,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </select>
         </div>
         <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 pb-4">
-          {NAV_TOP.filter((item) => canSeeNavHref(user?.role, item.href) && !hideHrefs.includes(item.href)).length > 0 ? (
+          {NAV_TOP.filter((item) => canSeeNavHref(user?.roles?.length ? user.roles : user?.role, item.href) && !hideHrefs.includes(item.href)).length > 0 ? (
             <div className="space-y-0.5">
               {NAV_TOP
-                .filter((item) => canSeeNavHref(user?.role, item.href) && !hideHrefs.includes(item.href))
+                .filter((item) => canSeeNavHref(user?.roles?.length ? user.roles : user?.role, item.href) && !hideHrefs.includes(item.href))
                 .map((item) => renderNavLink(item))}
             </div>
           ) : null}
@@ -379,13 +387,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             );
           })}
-          {canSeeNavHref(user?.role, NAV_AI.href) ? renderNavLink(NAV_AI) : null}
-          {canSeeNavHref(user?.role, NAV_MA_COURSES.href) ? (
+          {canSeeNavHref(user?.roles?.length ? user.roles : user?.role, NAV_AI.href) ? renderNavLink(NAV_AI) : null}
+          {canSeeNavHref(user?.roles?.length ? user.roles : user?.role, NAV_MA_COURSES.href) ? (
             <div className="border-t border-white/10 pt-3">
               <div className="space-y-0.5">{renderNavLink(NAV_MA_COURSES)}</div>
             </div>
           ) : null}
-          {canSeeNavHref(user?.role, NAV_MA_STAFF.href) ? (
+          {canSeeNavHref(user?.roles?.length ? user.roles : user?.role, NAV_MA_STAFF.href) ? (
             <div className="border-t border-white/10 pt-3">
               <div className="space-y-0.5">{renderNavLink(NAV_MA_STAFF)}</div>
             </div>
@@ -409,7 +417,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={() => setProfileOpen(true)}
               >
                 <p className="truncate text-sm font-semibold leading-tight text-white">{user.name}</p>
-                <p className="truncate text-xs text-white/50">{roleLabel(user.role, lang)}</p>
+                <p className="truncate text-xs text-white/50">
+                  {(user.roles?.length ? user.roles : [user.role])
+                    .map((r) => roleLabel(r, lang))
+                    .join(" · ")}
+                </p>
               </button>
               <button
                 type="button"

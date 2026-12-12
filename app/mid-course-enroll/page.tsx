@@ -29,7 +29,7 @@ function DemoMidEnrollPage() {
   const { lang, t } = useI18n();
   const guard = useConfirmAction();
   const steps = [t.enroll.stepStudent, t.enroll.stepCourse, t.enroll.stepCalc, t.enroll.stepConfirm];
-  const seeMoney = canSeeMoney(useAuthStore((s) => s.user?.role));
+  const seeMoney = canSeeMoney(useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role)));
   const students = useLiveQuery(() => db.students.toArray(), []) ?? [];
   const packages = useLiveQuery(() => db.subscriptionPlans.filter((p) => p.kind === "course").toArray(), []) ?? [];
   const courses = useLiveQuery(() => db.courses.toArray(), []) ?? [];

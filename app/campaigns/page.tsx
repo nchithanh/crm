@@ -55,7 +55,7 @@ function ChannelIcon({ channel }: { channel: SocialChannel }) {
 
 export default function CampaignsPage() {
   const { lang, t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const manage = canManagePromotions(role);
   const posts = useLiveQuery(() => db.socialPosts.orderBy("createdDay").reverse().toArray(), []) ?? [];
   const [creating, setCreating] = useState(false);

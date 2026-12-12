@@ -21,7 +21,7 @@ import { useAuthStore } from "@/stores/auth-store";
 
 /** Tài khoản thanh toán + luật định tuyến theo khoảng tiền (backend `payment_routes`, không theo chi nhánh). */
 export function MaPaymentAccountsView() {
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canEdit = canManagePaymentAccounts(role) || role === "accountant";
   const [accounts, setAccounts] = useState<MaPaymentAccount[]>([]);
   const [routes, setRoutes] = useState<MaPaymentRoute[]>([]);

@@ -10,6 +10,7 @@ type ApiTeacher = {
   role: string;
   status: string;
   branch_id: number;
+  branch_ids?: number[];
   styles: string[];
   levels: string[];
   teacher_status: string;
@@ -33,7 +34,16 @@ function mapLevel(l: string): Level | null {
   return l === "begin" || l === "inter" || l === "advance" ? l : null;
 }
 
+function mapBranchIds(t: ApiTeacher): string[] {
+  const fromArr = Array.isArray(t.branch_ids)
+    ? t.branch_ids.map((id) => Number(id)).filter((id) => id > 0).map(String)
+    : [];
+  if (fromArr.length > 0) return [...new Set(fromArr)];
+  return t.branch_id > 0 ? [String(t.branch_id)] : [];
+}
+
 export function mapMaTeacher(t: ApiTeacher): User {
+  const branchIds = mapBranchIds(t);
   return {
     id: String(t.id),
     name: t.name,
@@ -42,7 +52,8 @@ export function mapMaTeacher(t: ApiTeacher): User {
     role: "teacher",
     pin: "",
     avatarColor: t.avatar_color || "#5d5cc4",
-    branchId: t.branch_id > 0 ? String(t.branch_id) : undefined,
+    branchId: t.branch_id > 0 ? String(t.branch_id) : branchIds[0],
+    branchIds,
     styles: Array.isArray(t.styles) ? t.styles : [],
     levels: (Array.isArray(t.levels) ? t.levels : []).map(mapLevel).filter((x): x is Level => x !== null),
     teacherStatus: apiToFeStatus(t.teacher_status),
@@ -70,11 +81,14 @@ export async function apiCreateTeacher(input: {
   password: string;
   phone: string;
   branchId: string;
+  branchIds: string[];
   styles: string[];
   levels: Level[];
   teacherStatus?: TeacherStatus;
   note?: string;
 }): Promise<User> {
+  const branchIds = input.branchIds.map((id) => Number(id)).filter((id) => id > 0);
+  const primary = Number(input.branchId) || branchIds[0] || 0;
   const res = await crmFetch<{ data: ApiTeacher }>("/teachers", {
     method: "POST",
     body: JSON.stringify({
@@ -82,7 +96,8 @@ export async function apiCreateTeacher(input: {
       username: input.username.trim(),
       password: input.password,
       phone: input.phone.trim(),
-      branch_id: Number(input.branchId) || 0,
+      branch_id: primary,
+      branch_ids: branchIds,
       styles: input.styles,
       levels: input.levels,
       teacher_status: feToApiStatus(input.teacherStatus),
@@ -97,17 +112,21 @@ export async function apiUpdateTeacher(input: {
   name: string;
   phone: string;
   branchId: string;
+  branchIds: string[];
   styles: string[];
   levels: Level[];
   teacherStatus: TeacherStatus;
   note?: string;
 }): Promise<User> {
+  const branchIds = input.branchIds.map((id) => Number(id)).filter((id) => id > 0);
+  const primary = Number(input.branchId) || branchIds[0] || 0;
   const res = await crmFetch<{ data: ApiTeacher }>(`/teachers/${input.id}`, {
     method: "PATCH",
     body: JSON.stringify({
       name: input.name.trim(),
       phone: input.phone.trim(),
-      branch_id: Number(input.branchId) || 0,
+      branch_id: primary,
+      branch_ids: branchIds,
       styles: input.styles,
       levels: input.levels,
       teacher_status: feToApiStatus(input.teacherStatus),

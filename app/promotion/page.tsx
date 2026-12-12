@@ -81,7 +81,7 @@ function draftFrom(row: Promotion): Draft {
 
 export default function PromotionsPage() {
   const { lang, t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const manage = canManagePromotions(role);
   const rows = (useLiveQuery(() => db.promotions.toArray(), []) ?? []).map(asPromotion);
   const branches = useLiveQuery(() => db.branches.toArray(), []) ?? [];

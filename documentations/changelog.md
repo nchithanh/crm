@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-12
+
+- **Khóa học · sửa khóa:** chi tiết khóa nút «Sửa khóa» mở `CourseCreateDrawer` (mode edit). Đổi tên / sĩ số / GV / phòng / giờ / mô tả / trạng thái; sau khi đã sinh buổi thì khóa chi nhánh · ngày bắt đầu · thứ · số buổi. MA `PATCH /courses/{id}`; demo `updateCourse`. Không cho sĩ số < số HV hiện tại.
+- **Khóa học · đổi GV → buổi chưa diễn ra:** BE `CourseService::update` đẩy `teacher_id` (và room/giờ/tên nếu đổi) xuống `classes` còn lại. FE confirm nêu số buổi sẽ đổi theo.
+
+- **Giáo viên · nhiều chi nhánh:** 1 GV gắn nhiều CN cụ thể. BE: bảng `organization_user_branches`, API `branch_ids[]` + `branch_id` primary (`0`/rỗng = mọi CN); filter `?branch_id=` khớp primary hoặc junction. FE `/teachers`: chip multi-select + chi nhánh chính; list/drawer hiện nhiều badge; demo Dexie `branchIds`. Docs: `backend/context/crm/teachers.md`.
+- **Fix multi-role/branch sync trên MA:** `Schema::hasTable` sai khi CRM `search_path=merchant,public` → junction không ghi. Đổi `CrmPublicTable::exists` (`to_regclass('public…')`).
+
+- **Staff · multi-role (nhiều chức vụ / 1 tài khoản):** Boss gắn nhiều role cho cùng user (vd. `teacher` + `reception`). BE: bảng `organization_user_roles`, `roles[]` + `primary_role` trên create/update; login/`/me`/list staff trả `role` (primary) + `roles[]`; quyền runtime = **union** (`CrmRequestRoles`). FE: form `/staff` chọn nhiều chip + chức vụ chính; badge nhiều role; nav / quyền cứng / path dùng union `roles`. Boss không gắn kèm role khác. Docs: `backend/context/crm/staff.md`, `access.md`, `auth.md`, `profile.md`.
+
 ## 2026-12-11
 
 - **Tác vụ · danh sách người phụ trách:** bỏ lọc cứng 6 role hệ thống (`app/tasks/page.tsx`). MA dùng toàn bộ nhân sự active từ `GET /staff` (kể cả role tùy chỉnh); demo dùng toàn bộ `users` Dexie. Trước đó user thuộc role custom (vd. role tạo mới trong Phân quyền) không hiện khi giao / kiểm tra việc, lọc chip và tên trong hoạt động. Demo cũng hiện thêm Boss / Marketing (trước bị loại).

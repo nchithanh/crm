@@ -77,7 +77,7 @@ export function MaStudentDrawer({
   onEdit,
 }: {
   studentId: string;
-  role: Role | undefined;
+  role: Role | Role[] | undefined;
   onClose: () => void;
   onEdit: (student: MaStudent) => void;
 }) {

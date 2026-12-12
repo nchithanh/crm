@@ -23,7 +23,7 @@ type Tab = "list" | "calendar";
 
 export default function RoomsPage() {
   const { t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const maMode = isMaStudioMode();
   const canEdit = canManageCatalog(role);
   const { branchId } = useStudioBranch();

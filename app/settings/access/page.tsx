@@ -7,7 +7,12 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useConfirmAction } from "@/components/confirm-action";
 import { Button, Field, inputClass } from "@/components/ui";
 import { fill } from "@/lib/copy";
-import { canEditAccessMatrix, homePathForRole, isMaStudioMode } from "@/lib/access";
+import {
+  canEditAccessMatrix,
+  hasNavAny,
+  homePathForRole,
+  isMaStudioMode,
+} from "@/lib/access";
 import {
   COURSE_ACCESS_KEYS,
   MATRIX_ROLES,
@@ -50,7 +55,7 @@ export default function AccessSettingsPage() {
   const deleteCustomRole = useAccessStore((s) => s.deleteCustomRole);
   const matrixRoleIds = useAccessStore((s) => s.matrixRoleIds);
   const maMode = isMaStudioMode();
-  const canEdit = canEditAccessMatrix(user?.role);
+  const canEdit = canEditAccessMatrix(user?.roles?.length ? user.roles : user?.role);
   const [q, setQ] = useState("");
   const [mobileRole, setMobileRole] = useState<string>("owner");
   const [toast, setToast] = useState("");
@@ -71,8 +76,9 @@ export default function AccessSettingsPage() {
 
   useEffect(() => {
     if (!user) return;
-    if (!canEditAccessMatrix(user.role) && !useAccessStore.getState().hasNav(user.role, "access")) {
-      router.replace(homePathForRole(user.role));
+    const roles = user.roles?.length ? user.roles : [user.role];
+    if (!canEditAccessMatrix(roles) && !hasNavAny(roles, "access")) {
+      router.replace(homePathForRole(roles));
     }
   }, [user?.id, user?.role, router, revision]);
 

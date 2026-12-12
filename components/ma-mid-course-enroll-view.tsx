@@ -26,7 +26,7 @@ function errorText(e: unknown) {
 /** Ghi danh giữa khóa qua API MA (`POST /subscriptions/mid-course`). */
 export function MaMidCourseEnrollView() {
   const { lang, t } = useI18n();
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canSell = canSellSubscription(role);
   const { branchId } = useStudioBranch();
   const { courses, classes, branches } = useMaCatalogData();

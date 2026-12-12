@@ -17,7 +17,7 @@ import type { AttendStatus } from "@/types";
 
 export default function ClassDetailPage() {
   const { lang, t } = useI18n();
-  const canEdit = canManageCatalog(useAuthStore((s) => s.user?.role));
+  const canEdit = canManageCatalog(useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role)));
   const params = useParams();
   const id = String(params?.id ?? "");
   const klass = useLiveQuery(() => db.classes.get(id), [id]);

@@ -7,7 +7,7 @@ import { CalendarSkeleton } from "@/components/skeletons";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
 import { useConfirmAction } from "@/components/confirm-action";
-import { isMaStudioMode } from "@/lib/access";
+import { hasNavAny, isMaStudioMode } from "@/lib/access";
 import { fill } from "@/lib/copy";
 import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
@@ -31,7 +31,6 @@ import {
   setShootStatusAny,
 } from "@/lib/shoot-schedule-ops";
 import { cn } from "@/lib/utils";
-import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
 import type { User } from "@/types";
 
@@ -590,10 +589,10 @@ function ShootDrawer({
 export default function ShootSchedulePage() {
   const { lang, t } = useI18n();
   const locale = lang === "en" ? "en-US" : "vi-VN";
-  const role = useAuthStore((s) => s.user?.role);
+  const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const maMode = isMaStudioMode();
   // Quyền đọc/sửa theo ma trận (menu `shootSchedule`); boss luôn true. Subscribe để đổi ma trận cập nhật ngay.
-  const canEdit = useAccessStore((s) => s.hasNav(role, "shootSchedule"));
+  const canEdit = hasNavAny(role, "shootSchedule");
 
   const [tab, setTab] = useState<Tab>("classes");
   const [month, setMonth] = useState<ShootMonth>(12);
