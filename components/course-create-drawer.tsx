@@ -17,6 +17,8 @@ export type CourseFormCourse = Course & {
   teachers?: CourseTeacher[];
   classesGenerated?: boolean;
   studentCount?: number;
+  /** Ngày kết thúc khóa (program_end_day). */
+  programEndDay?: string | null;
 };
 
 export function CourseCreateDrawer({
@@ -65,6 +67,7 @@ export function CourseCreateDrawer({
   const [start, setStart] = useState(course?.start ?? "18:00");
   const [end, setEnd] = useState(course?.end ?? "19:30");
   const [startDay, setStartDay] = useState(course?.startDay || localDayKey());
+  const [courseEndDay, setCourseEndDay] = useState(course?.programEndDay || "");
   const [sessionCount, setSessionCount] = useState(String(course?.sessionCount ?? 8));
   const [capacity, setCapacity] = useState(String(course?.capacity ?? 12));
   const [description, setDescription] = useState(course?.description ?? "");
@@ -117,6 +120,12 @@ export function CourseCreateDrawer({
       setSaving(false);
       throw new Error(fill(t.catalog.capacityTooLow, { n: floor }));
     }
+    const endKey = courseEndDay.trim();
+    const startKey = scheduleLocked && course ? course.startDay : startDay;
+    if (endKey && endKey < startKey) {
+      setSaving(false);
+      throw new Error(t.catalog.courseEndBeforeStart);
+    }
 
     if (editing && course) {
       const code = await updateCourse({
@@ -133,6 +142,7 @@ export function CourseCreateDrawer({
         start,
         end,
         startDay: scheduleLocked ? course.startDay : startDay,
+        courseEndDay: endKey,
         sessionCount: scheduleLocked ? course.sessionCount : count,
         active,
         capacity: seats,
@@ -146,9 +156,11 @@ export function CourseCreateDrawer({
               ? t.catalog.roomBranch
               : code === "capacity"
                 ? fill(t.catalog.capacityTooLow, { n: floor })
-                : code === "fields"
-                  ? t.catalog.needFields
-                  : code,
+                : code === "courseEnd"
+                  ? t.catalog.courseEndBeforeStart
+                  : code === "fields"
+                    ? t.catalog.needFields
+                    : code,
         );
       }
       notifySuccess(t.catalog.courseSaved);
@@ -171,6 +183,7 @@ export function CourseCreateDrawer({
       capacity: seats,
       sessionCount: count,
       startDay,
+      courseEndDay: endKey,
       assistantIds,
     });
     setSaving(false);
@@ -180,9 +193,11 @@ export function CourseCreateDrawer({
           ? t.catalog.needWeekday
           : code === "room"
             ? t.catalog.roomBranch
-            : code === "fields"
-              ? t.catalog.needFields
-              : code,
+            : code === "courseEnd"
+              ? t.catalog.courseEndBeforeStart
+              : code === "fields"
+                ? t.catalog.needFields
+                : code,
       );
     }
     onSaved?.();
@@ -245,6 +260,16 @@ export function CourseCreateDrawer({
                 disabled={scheduleLocked}
                 onChange={(e) => setStartDay(e.target.value)}
               />
+            </Field>
+            <Field label={t.catalog.courseEndDay}>
+              <input
+                type="date"
+                className={inputClass}
+                value={courseEndDay}
+                min={startDay || undefined}
+                onChange={(e) => setCourseEndDay(e.target.value)}
+              />
+              <p className="mt-1 text-xs text-slate-500">{t.catalog.courseEndDayHint}</p>
             </Field>
             <Field label={t.pages.sessionCount}>
               <input

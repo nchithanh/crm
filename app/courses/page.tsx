@@ -116,8 +116,12 @@ export default function CoursesPage() {
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return rows;
-    return rows.filter(({ course, main }) => `${course.name} ${main?.name ?? ""} ${course.level}`.toLowerCase().includes(s));
-  }, [rows, q]);
+    return rows.filter(({ course, main }) => {
+      const mc = maMode ? (course as MaCourse) : null;
+      const hay = `${course.name} ${main?.name ?? ""} ${course.level} ${mc?.code ?? ""} ${course.startDay ?? ""}`;
+      return hay.toLowerCase().includes(s);
+    });
+  }, [rows, q, maMode]);
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageSafe = Math.min(page, pageCount - 1);
   const paged = filtered.slice(pageSafe * pageSize, pageSafe * pageSize + pageSize);
@@ -185,8 +189,27 @@ export default function CoursesPage() {
           const room = rooms.find((r) => r.id === course.roomId);
           const branch = branches.find((b) => b.id === course.branchId)?.name ?? "—";
           const cap = course.capacity ?? 12;
+          const mc = maMode ? (course as MaCourse) : null;
+          const needsGenerate = Boolean(mc && !mc.classesGenerated);
+          // Warn chỉ khi CT mới có 1 kỳ (chưa từng mở kỳ kế tiếp).
+          const missingNext = Boolean(
+            mc &&
+              mc.classesGenerated &&
+              !mc.nextTermId &&
+              !mc.nextTermNeedsGenerate &&
+              (mc.termCount ?? 0) <= 1,
+          );
+          const warn = needsGenerate || missingNext;
+          const reasonTag = needsGenerate
+            ? t.catalog.genNeedBadge
+            : missingNext
+              ? t.catalog.nextTermBadge
+              : null;
           return (
-            <li key={course.id}>
+            <li
+              key={course.id}
+              className={warn ? "bg-amber-50/70" : undefined}
+            >
               <Link
                 href={courseDetailHref(course, maMode)}
                 className="grid grid-cols-[minmax(0,1fr)_5.25rem_5.75rem] items-center gap-x-2 px-3 py-4 hover:bg-black/5 lg:grid-cols-[minmax(8rem,1.2fr)_minmax(7rem,0.9fr)_minmax(6rem,0.7fr)_minmax(6rem,0.7fr)_5.5rem_4.5rem_5rem_5.5rem] lg:gap-x-3 lg:px-4"
@@ -200,6 +223,19 @@ export default function CoursesPage() {
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate text-base font-semibold text-[var(--foreground)]">{course.name}</span>
+                    {(() => {
+                      const termLabel =
+                        mc?.seriesTerm != null
+                          ? fill(t.catalog.seriesTerm, { n: mc.seriesTerm })
+                          : null;
+                      const schedule = [course.startDay || null, course.endDay ? `→ ${course.endDay}` : null]
+                        .filter(Boolean)
+                        .join(" ");
+                      const meta = [termLabel, schedule || null].filter(Boolean).join(" · ");
+                      return meta ? (
+                        <span className="mt-0.5 block truncate text-xs text-slate-500">{meta}</span>
+                      ) : null;
+                    })()}
                     <span className="mt-0.5 block truncate text-sm text-[var(--muted)] lg:hidden">
                       {branch} · {main?.name ?? "—"} · {studentCount}/{cap}
                     </span>
@@ -223,8 +259,14 @@ export default function CoursesPage() {
                 <span>
                   <Badge tone="info">{levelLabel(course.level)}</Badge>
                 </span>
-                <span>
-                  <Badge tone={course.active ? "ok" : "warn"}>{course.active ? t.pages.open : t.pages.pausedCourse}</Badge>
+                <span className="flex flex-wrap justify-end gap-1">
+                  {reasonTag ? (
+                    <Badge tone="warn">{reasonTag}</Badge>
+                  ) : (
+                    <Badge tone={course.active ? "ok" : "warn"}>
+                      {course.active ? t.pages.open : t.pages.pausedCourse}
+                    </Badge>
+                  )}
                 </span>
               </Link>
             </li>

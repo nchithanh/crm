@@ -367,27 +367,28 @@ export default function DashboardPage() {
       .sort((a, b) => b.count - a.count)
       .slice(0, 5);
 
+    // Prefix theo nguồn — id số từ payment/hold/attendance có thể trùng nhau.
     const activity = [
       ...payments.filter((p) => inBranch(p.branchId)).map((p) => ({
-        id: p.id,
+        id: `pay-${p.id}`,
         day: p.day,
         text: fill(t.dash.paidFrom, { amount: formatVnd(p.amount), name: students.find((s) => s.id === p.studentId)?.name ?? t.dash.student }),
       })),
       ...attendance
         .filter((a) => inBranch(students.find((s) => s.id === (a.personId))?.branchId ?? ""))
         .map((a) => ({
-          id: a.id,
+          id: `att-${a.id}`,
           day: a.day,
           text: fill(t.dash.marked, { name: students.find((s) => s.id === (a.personId))?.name ?? t.dash.student, className: classes.find((c) => c.id === a.classId)?.name ?? "" }),
         })),
       ...holds
         .filter((h) => h.status === "approved" && inBranch(students.find((s) => s.id === h.studentId)?.branchId ?? ""))
         .map((h) => ({
-          id: h.id,
+          id: `hold-${h.id}`,
           day: h.fromDay,
           text: fill(t.dash.holdApproved, { name: students.find((s) => s.id === h.studentId)?.name ?? t.dash.student }),
         })),
-      ...audits.map((a) => ({ id: a.id, day: a.day, text: a.text })),
+      ...audits.map((a) => ({ id: `audit-${a.id}`, day: a.day, text: a.text })),
     ]
       .sort((a, b) => (a.day < b.day ? 1 : -1))
       .slice(0, 5);

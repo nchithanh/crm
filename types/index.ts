@@ -69,7 +69,7 @@ export type PayMethod = "cash" | "transfer";
 
 export type DebtStatus = "unpaid" | "partial" | "paid" | "overdue";
 
-export type SubscriptionStatus = "active" | "expired" | "cancelled";
+export type SubscriptionStatus = "pending" | "active" | "expired" | "cancelled";
 
 export type User = {
   id: string;

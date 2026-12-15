@@ -39,6 +39,25 @@ export function dowOf(day: string): number {
   return parseLocal(day).getDay();
 }
 
+/** Weekday đầu tiên ≥ `day` (0=CN … 6=T7). */
+export function firstWeekdayOnOrAfter(day: string, weekdays: number[]): string {
+  const allowed = new Set(weekdays.map(Number));
+  const d = parseLocal(day);
+  for (let i = 0; i < 14; i++) {
+    if (allowed.has(d.getDay())) return localDayKey(d);
+    d.setDate(d.getDate() + 1);
+  }
+  return day;
+}
+
+/** Khai giảng kỳ sau = weekday mẫu đầu sau ngày hết kỳ. */
+export function nextTermStartDay(endDay: string, weekdays: number[]): string {
+  if (!endDay) return "";
+  const d = parseLocal(endDay);
+  d.setDate(d.getDate() + 1);
+  return firstWeekdayOnOrAfter(localDayKey(d), weekdays);
+}
+
 /** Danh sách buổi dự kiến từ lịch mẫu khóa. */
 export function buildGenerateSessions(input: {
   startDay: string;
@@ -105,6 +124,21 @@ export function sessionTimeCustom(
   templateEnd: string,
 ): boolean {
   return session.start !== templateStart || session.end !== templateEnd;
+}
+
+/** Nhãn giờ cho dialog xác nhận sinh buổi (theo buổi đã chọn). */
+export function generateConfirmTimeSummary(
+  sessions: GenerateSession[],
+  templateStart: string,
+  templateEnd: string,
+): { kind: "uniform"; time: string } | { kind: "mixed"; customCount: number } {
+  const enabled = sessions.filter((s) => s.enabled);
+  const times = [...new Set(enabled.map((s) => `${s.start}–${s.end}`))];
+  if (times.length === 1) {
+    return { kind: "uniform", time: times[0]! };
+  }
+  const customCount = enabled.filter((s) => sessionTimeCustom(s, templateStart, templateEnd)).length;
+  return { kind: "mixed", customCount };
 }
 
 /** Ô calendar tháng: Monday-first. */

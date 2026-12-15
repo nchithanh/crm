@@ -9,7 +9,9 @@ import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
 import { apiCreateSku, apiSetSkuStatus, fetchMaSkus, type MaSku, type MaSkuKind } from "@/lib/api/crm-skus";
 import { fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
+import { fetchMaCourseSeries, type MaSeriesTerm } from "@/lib/api/crm-courses";
 import {
+  apiActivateSubscription,
   apiCancelSubscription,
   apiCreateSubscription,
   fetchMaSubscriptions,
@@ -41,6 +43,11 @@ export function MaSubscriptionsView() {
   const [cancelTarget, setCancelTarget] = useState<MaSubscription | null>(null);
   const [cancelBusy, setCancelBusy] = useState(false);
   const [cancelError, setCancelError] = useState("");
+  const [activateTarget, setActivateTarget] = useState<MaSubscription | null>(null);
+  const [activateTerms, setActivateTerms] = useState<MaSeriesTerm[]>([]);
+  const [activateTermId, setActivateTermId] = useState("");
+  const [activateBusy, setActivateBusy] = useState(false);
+  const [activateError, setActivateError] = useState("");
 
   const reload = useCallback(async () => {
     try {
@@ -64,9 +71,25 @@ export function MaSubscriptionsView() {
   const courseName = useMemo(() => new Map(courses.map((c) => [c.id, c.name])), [courses]);
   const statusLabel: Record<string, string> = {
     active: m.statusActive,
+    pending: m.statusPending,
     expired: m.statusExpired,
     cancelled: m.statusCancelled,
   };
+
+  function openActivate(row: MaSubscription) {
+    setActivateError("");
+    setActivateTarget(row);
+    setActivateTermId(row.termId ?? "");
+    setActivateTerms([]);
+    if (!row.courseId) return;
+    void fetchMaCourseSeries(row.courseId)
+      .then((terms) => {
+        setActivateTerms(terms);
+        const current = terms.find((t) => t.isCurrent) ?? terms[terms.length - 1];
+        if (!row.termId && current) setActivateTermId(current.id);
+      })
+      .catch((e) => setActivateError(errorText(e)));
+  }
 
   return (
     <div>
@@ -171,25 +194,52 @@ export function MaSubscriptionsView() {
                   <td className="px-3 py-3 tabular-nums">{row.remainingSessions}/{row.sessions}</td>
                   <td className="px-3 py-3 tabular-nums">{formatVnd(row.finalPrice)}</td>
                   <td className="px-3 py-3">
-                    <Badge tone={row.status === "active" ? "ok" : row.status === "cancelled" ? "danger" : "neutral"}>
+                    <Badge
+                      tone={
+                        row.status === "active"
+                          ? "ok"
+                          : row.status === "pending"
+                            ? "warn"
+                            : row.status === "cancelled"
+                              ? "danger"
+                              : "neutral"
+                      }
+                    >
                       {statusLabel[row.status] ?? row.status}
                     </Badge>
+                    {row.status === "pending" && row.activateBy ? (
+                      <p className="mt-1 text-xs text-slate-500">
+                        {m.activateBy}: {row.activateBy}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-3 py-3 text-right whitespace-nowrap">
-                    {canSell && row.status === "active" ? (
-                      <Button
-                        variant="outline"
-                        type="button"
-                        className="whitespace-nowrap"
-                        disabled={busy}
-                        onClick={() => {
-                          setCancelError("");
-                          setCancelTarget(row);
-                        }}
-                      >
-                        {m.cancel}
-                      </Button>
-                    ) : null}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {canSell && row.status === "pending" ? (
+                        <Button
+                          type="button"
+                          className="whitespace-nowrap"
+                          disabled={busy}
+                          onClick={() => openActivate(row)}
+                        >
+                          {m.activate}
+                        </Button>
+                      ) : null}
+                      {canSell && (row.status === "active" || row.status === "pending") ? (
+                        <Button
+                          variant="outline"
+                          type="button"
+                          className="whitespace-nowrap"
+                          disabled={busy}
+                          onClick={() => {
+                            setCancelError("");
+                            setCancelTarget(row);
+                          }}
+                        >
+                          {m.cancel}
+                        </Button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -197,6 +247,59 @@ export function MaSubscriptionsView() {
           </table>
         </div>
       </section>
+      {activateTarget ? (
+        <ConfirmDialog
+          title={m.activateTitle}
+          tone="primary"
+          confirmLabel={m.activate}
+          busy={activateBusy}
+          error={activateError}
+          message={
+            <>
+              <p className="font-semibold text-slate-900">
+                {activateTarget.studentName} · {activateTarget.sku?.name ?? "—"}
+              </p>
+              <label className="mt-3 block text-sm font-semibold text-slate-700">
+                {m.activatePickTerm}
+                <select
+                  className={`${inputClass} mt-1`}
+                  value={activateTermId}
+                  onChange={(e) => setActivateTermId(e.target.value)}
+                >
+                  <option value="">{t.common.choose}</option>
+                  {activateTerms.map((term) => (
+                    <option key={term.id} value={term.id}>
+                      {term.seriesTerm != null ? `Kỳ ${term.seriesTerm}` : term.name}
+                      {term.startDay ? ` · ${term.startDay}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          }
+          onConfirm={() => {
+            if (!activateTermId) {
+              setActivateError(m.activatePickTerm);
+              return;
+            }
+            const target = activateTarget;
+            setActivateBusy(true);
+            setActivateError("");
+            apiActivateSubscription(target.id, activateTermId)
+              .then(() => {
+                setActivateTarget(null);
+                notifySuccess(`${m.activate}: ${target.studentName}`);
+                return reload();
+              })
+              .catch((e) => setActivateError(errorText(e)))
+              .finally(() => setActivateBusy(false));
+          }}
+          onCancel={() => {
+            setActivateError("");
+            setActivateTarget(null);
+          }}
+        />
+      ) : null}
       {cancelTarget ? (
         <ConfirmDialog
           title={m.cancelTitle}
@@ -252,6 +355,7 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
   const [months, setMonths] = useState("1");
   const [price, setPrice] = useState("");
   const [deposit, setDeposit] = useState("");
+  const [activationWindow, setActivationWindow] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -281,6 +385,7 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
                   months: Number(months) || 1,
                   price: Number(price) || 0,
                   deposit: Number(deposit) || 0,
+                  activationWindowDays: activationWindow ? Number(activationWindow) : null,
                   note,
                 });
                 setName("");
@@ -306,6 +411,16 @@ function SkuCreateForm({ onCreated }: { onCreated: () => Promise<void> }) {
         <Field label={m.skuMonths}><input className={inputClass} type="number" min={1} value={months} onChange={(e) => setMonths(e.target.value)} /></Field>
         <Field label={m.skuPrice}><input className={inputClass} type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
         <Field label={m.skuDeposit}><input className={inputClass} type="number" min={0} value={deposit} onChange={(e) => setDeposit(e.target.value)} /></Field>
+        <Field label={m.skuActivationWindow}>
+          <input
+            className={inputClass}
+            type="number"
+            min={1}
+            placeholder="—"
+            value={activationWindow}
+            onChange={(e) => setActivationWindow(e.target.value)}
+          />
+        </Field>
         <Field label={t.money.note}><input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="flex items-end">
           <Button type="submit" disabled={busy || !name.trim()}>{m.skuNew}</Button>
@@ -372,7 +487,7 @@ function SellForm({
             async () => {
               onBusy(true);
               try {
-                await apiCreateSubscription({
+                const created = await apiCreateSubscription({
                   skuId: sku.id,
                   courseId,
                   studentId: studentId || undefined,
@@ -387,7 +502,9 @@ function SellForm({
                 setDiscount("");
                 setPromoName("");
                 setNote("");
-                onDone(`${m.sell}: ${studentName.trim()} · ${sku.name}`);
+                const suffix =
+                  created.status === "pending" ? ` · ${m.sellPendingNote}` : "";
+                onDone(`${m.sell}: ${studentName.trim()} · ${sku.name}${suffix}`);
               } finally {
                 onBusy(false);
               }

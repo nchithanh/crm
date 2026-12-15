@@ -1203,6 +1203,8 @@ export async function createCourse(input: {
   capacity?: number;
   assistantIds?: string[];
   startDay?: string;
+  /** Ngày kết thúc khóa (program_end_day); rỗng = không giới hạn. */
+  courseEndDay?: string;
 }) {
   const name = input.name.trim();
   if (!name || !input.teacherId || !input.branchId) return "fields";
@@ -1210,6 +1212,8 @@ export async function createCourse(input: {
   const capacity = Math.max(1, Math.round(input.capacity ?? 12));
   const roomId = input.roomId ?? "";
   const startDay = input.startDay?.trim() || localDayKey();
+  const courseEndDay = input.courseEndDay?.trim() || "";
+  if (courseEndDay && courseEndDay < startDay) return "courseEnd";
   const count = input.sessionCount ?? 8;
   const days = sessionDates(startDay, input.weekdays, count);
 
@@ -1229,7 +1233,7 @@ export async function createCourse(input: {
         start: input.start,
         end: input.end,
         startDay,
-        endDay: days[days.length - 1] ?? startDay,
+        endDay: courseEndDay || undefined,
         sessionCount: count,
         capacity,
         description: input.description.trim(),
@@ -1324,6 +1328,8 @@ export async function updateCourse(input: {
   start: string;
   end: string;
   startDay?: string;
+  /** Ngày kết thúc khóa; `""` = xóa hạn (không giới hạn). */
+  courseEndDay?: string;
   sessionCount?: number;
   active: boolean;
   capacity?: number;
@@ -1343,8 +1349,12 @@ export async function updateCourse(input: {
       const branchId = input.branchId || current?.branchId || "";
       if (!branchId) return "fields";
       const startDay = input.startDay || current?.startDay || localDayKey();
+      const courseEndDay =
+        input.courseEndDay !== undefined
+          ? input.courseEndDay.trim()
+          : (current?.programEndDay ?? "");
+      if (courseEndDay && courseEndDay < startDay) return "courseEnd";
       const sessionCount = input.sessionCount ?? current?.sessionCount ?? 8;
-      const days = sessionDates(startDay, weekdays, sessionCount);
       await apiUpdateCourse(input.id, {
         name,
         style: input.style.trim() || name,
@@ -1357,7 +1367,7 @@ export async function updateCourse(input: {
         start: input.start,
         end: input.end,
         startDay,
-        endDay: days[days.length - 1] ?? startDay,
+        endDay: courseEndDay || "",
         sessionCount,
         capacity,
         description: input.description.trim(),

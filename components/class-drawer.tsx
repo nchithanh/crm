@@ -24,6 +24,8 @@ export type ClassDrawerMaProps = {
   classes: StudioClass[];
   courses: Course[];
   teachers: User[];
+  /** Teachers + staff — hiện tên GV khi boss/staff dạy. */
+  people?: User[];
   rooms: Room[];
   branches: Branch[];
   onReload: () => Promise<void>;
@@ -63,6 +65,7 @@ export function ClassDrawer({
     ? (klass ? maData?.courses.find((c) => c.id === klass.courseId) : undefined)
     : demoCourse;
   const teachers = maMode ? (maData?.teachers ?? []) : demoTeachers;
+  const people = maMode ? (maData?.people ?? teachers) : demoTeachers;
   const rooms = maMode ? (maData?.rooms ?? []) : demoRooms;
   const branches = maMode ? (maData?.branches ?? []) : demoBranches;
 
@@ -87,6 +90,14 @@ export function ClassDrawer({
     setMsg("");
     setCancelReason("");
   }, [klass]);
+
+  const teacherOptions = useMemo(() => {
+    const map = new Map(teachers.map((u) => [u.id, u]));
+    const currentId = teacherId || klass?.teacherId || "";
+    const current = currentId ? people.find((u) => u.id === currentId) : undefined;
+    if (current) map.set(current.id, current);
+    return [...map.values()];
+  }, [teachers, people, teacherId, klass?.teacherId]);
 
   const rosterStudents = useMemo(
     () => roster.map((cs) => students.find((s) => s.id === cs.studentId)).filter(Boolean),
@@ -117,7 +128,7 @@ export function ClassDrawer({
   /** Lưu thay đổi lịch/GV/phòng: hỏi xác nhận trước; lỗi throw về popup. */
   function askSaveMeta() {
     if (!user?.id || !klass) return;
-    const teacherName = teachers.find((u) => u.id === teacherId)?.name;
+    const teacherName = people.find((u) => u.id === teacherId)?.name;
     const roomName = rooms.find((r) => r.id === roomId)?.name;
     guard.ask(
       {
@@ -263,7 +274,7 @@ export function ClassDrawer({
               <Field label={t.common.teacher}>
                 <select className={inputClass} value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
                   <option value="">—</option>
-                  {teachers.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  {teacherOptions.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>
               </Field>
               <Field label={t.common.room}>

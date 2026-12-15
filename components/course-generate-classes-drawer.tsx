@@ -5,13 +5,15 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useConfirmAction } from "@/components/confirm-action";
 import { Button, inputClassInline } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
-import { apiGenerateCourseClasses } from "@/lib/api/crm-courses";
+import { apiGenerateCourseClasses, apiOpenNextTerm } from "@/lib/api/crm-courses";
 import {
   buildGenerateSessions,
   dowOf,
   groupSessionsByWeek,
   monthCells,
   monthKeyOf,
+  nextTermStartDay,
+  generateConfirmTimeSummary,
   selectedGenerateDays,
   selectedGenerateSessions,
   sessionTimeCustom,
@@ -19,26 +21,39 @@ import {
   weekEnabledState,
   type GenerateSession,
 } from "@/lib/course-generate-preview";
+import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
+import { notifySuccess } from "@/stores/success-popup-store";
 import { cn, weekdayShort } from "@/lib/utils";
 import type { Course } from "@/types";
 
 export function CourseGenerateClassesDrawer({
   course,
+  courseEndDay = null,
   onClose,
   onDone,
+  mode = "generate",
 }: {
   course: Course;
+  /** Ngày kết thúc khóa (program_end_day); null = không giới hạn. */
+  courseEndDay?: string | null;
   onClose: () => void;
-  onDone: () => void;
+  onDone: (next?: { code: string; id: string }) => void;
+  /** generate = sinh buổi kỳ hiện tại; open-next = tạo kỳ sau + sinh buổi. */
+  mode?: "generate" | "open-next";
 }) {
   const { leaving, requestClose } = useOverlayClose(onClose);
   const { lang, t } = useI18n();
+  const isOpenNext = mode === "open-next";
   const templateStart = course.start || "18:00";
   const templateEnd = course.end || "19:00";
+  const programEnd = courseEndDay?.trim() || "";
+  const previewStartDay = isOpenNext
+    ? nextTermStartDay(course.endDay || course.startDay, course.weekdays)
+    : course.startDay;
   const [sessions, setSessions] = useState<GenerateSession[]>(() =>
     buildGenerateSessions({
-      startDay: course.startDay,
+      startDay: previewStartDay || course.startDay,
       weekdays: course.weekdays,
       sessionCount: course.sessionCount || 8,
       start: templateStart,
@@ -46,7 +61,7 @@ export function CourseGenerateClassesDrawer({
     }),
   );
   const [monthKey, setMonthKey] = useState(() =>
-    monthKeyOf(course.startDay || new Date().toISOString().slice(0, 10)),
+    monthKeyOf(previewStartDay || course.startDay || new Date().toISOString().slice(0, 10)),
   );
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -107,6 +122,10 @@ export function CourseGenerateClassesDrawer({
       setError(t.catalog.genNeedDays);
       return;
     }
+    if (isOpenNext && programEnd && previewStartDay && previewStartDay > programEnd) {
+      setError(fill(t.catalog.genBeyondCourseEnd, { day: programEnd }));
+      return;
+    }
     for (const s of sessions) {
       if (!s.enabled) continue;
       if (!s.start || !s.end || s.end <= s.start) {
@@ -114,13 +133,37 @@ export function CourseGenerateClassesDrawer({
         focusSession(s.day);
         return;
       }
+      if (programEnd && s.day > programEnd) {
+        setError(fill(t.catalog.genBeyondCourseEnd, { day: programEnd }));
+        focusSession(s.day);
+        return;
+      }
     }
     setError("");
+    const timeSummary = generateConfirmTimeSummary(sessions, templateStart, templateEnd);
+    const generateMessage =
+      timeSummary.kind === "uniform"
+        ? fill(t.catalog.genConfirmMsg, {
+            name: course.name,
+            n: selectedDays.length,
+            time: timeSummary.time,
+          })
+        : fill(t.catalog.genConfirmMsgMixed, {
+            name: course.name,
+            n: selectedDays.length,
+            custom: timeSummary.customCount,
+          });
     guard.ask(
       {
-        title: "Tạo buổi học theo lịch mẫu?",
-        message: `${course.name} · ${selectedDays.length} ngày trong tuần, ${templateStart}–${templateEnd}. Các buổi sẽ được thêm vào lịch của khóa.`,
-        confirmLabel: t.catalog.genConfirm,
+        title: isOpenNext ? t.catalog.openNextConfirmTitle : t.catalog.genConfirmTitle,
+        message: isOpenNext
+          ? fill(t.catalog.openNextConfirmMsg, {
+              name: course.name,
+              n: selectedDays.length,
+              start: previewStartDay || "—",
+            })
+          : generateMessage,
+        confirmLabel: isOpenNext ? t.catalog.openNextCta : t.catalog.genConfirm,
       },
       generate,
     );
@@ -129,8 +172,28 @@ export function CourseGenerateClassesDrawer({
   async function generate() {
     setSaving(true);
     try {
-      await apiGenerateCourseClasses(course.id, selectedGenerateSessions(sessions));
-      onDone();
+      const payload = selectedGenerateSessions(sessions);
+      if (isOpenNext) {
+        const result = await apiOpenNextTerm(course.id, payload);
+        const parts = [t.catalog.openNextToast];
+        if (result.carriedSubscriptions > 0) {
+          parts.push(fill(t.catalog.genToastCarried, { n: result.carriedSubscriptions }));
+        }
+        notifySuccess(parts.join(" "));
+        onDone();
+      } else {
+        const result = await apiGenerateCourseClasses(course.id, payload);
+        const parts: string[] = [];
+        if (result.carriedSubscriptions > 0) {
+          parts.push(fill(t.catalog.genToastCarried, { n: result.carriedSubscriptions }));
+        }
+        parts.push(t.catalog.genToastDone);
+        if (result.course.nextTermNeedsGenerate) {
+          parts.push(t.catalog.missingNextHint);
+        }
+        notifySuccess(parts.join(" "));
+        onDone();
+      }
       requestClose();
     } finally {
       setSaving(false);
@@ -141,9 +204,12 @@ export function CourseGenerateClassesDrawer({
     <CrmDrawerShell leaving={leaving} onClose={requestClose} closeLabel={t.common.close}>
       <header className="flex shrink-0 items-center justify-between border-b border-[var(--border)] px-5 py-4">
         <div className="min-w-0">
-          <h2 className="text-base font-bold text-slate-900">{t.catalog.genTitle}</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            {isOpenNext ? t.catalog.openNextTitle : t.catalog.genTitle}
+          </h2>
           <p className="truncate text-sm text-slate-500">
             {course.name} · {templateStart}–{templateEnd}
+            {isOpenNext && previewStartDay ? ` · ${previewStartDay}` : ""}
           </p>
         </div>
         <button
@@ -364,7 +430,7 @@ export function CourseGenerateClassesDrawer({
           {t.common.cancel}
         </Button>
         <Button type="button" className="flex-1" busy={saving} onClick={askGenerate}>
-          {t.catalog.genConfirm}
+          {isOpenNext ? t.catalog.openNextCta : t.catalog.genConfirm}
         </Button>
       </footer>
       {guard.dialog}

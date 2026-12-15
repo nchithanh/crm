@@ -15,4 +15,6 @@
 
 Khi thêm màn MA: page + access path + nav + API lib + **documentations/pages.md** + changelog.
 
+**Khóa / gói (ship B):** `courses` = chương trình, `course_terms` = kỳ; sub `course_id` + `term_id` + `pending`/activate. Chi tiết: `products/saas/backend/context/crm/courses.md`, `subscriptions.md`.
+
 **Header desktop:** CTA thu phí / điểm danh / ghi danh / báo cáo theo **role**. Search + Command Palette (Ctrl+K, FAB) dùng chung **MA + demo**.

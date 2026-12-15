@@ -11,6 +11,8 @@ export type MaSku = {
   months: number;
   price: number;
   deposit: number;
+  /** Số ngày được phép kích hoạt sau khi bán (null = không giới hạn / TODO BE). */
+  activationWindowDays: number | null;
   status: "active" | "inactive";
   sort: number;
   note: string;
@@ -25,6 +27,7 @@ type ApiSku = {
   months: number;
   price: number;
   deposit: number;
+  activation_window_days?: number | null;
   status: string;
   sort: number;
   note: string;
@@ -40,6 +43,10 @@ export function mapMaSku(r: ApiSku): MaSku {
     months: r.months ?? 1,
     price: r.price ?? 0,
     deposit: r.deposit ?? 0,
+    activationWindowDays:
+      r.activation_window_days != null && r.activation_window_days > 0
+        ? Number(r.activation_window_days)
+        : null,
     status: r.status === "inactive" ? "inactive" : "active",
     sort: r.sort ?? 0,
     note: r.note || "",
@@ -59,19 +66,25 @@ export async function apiCreateSku(input: {
   months: number;
   price: number;
   deposit: number;
+  activationWindowDays?: number | null;
   note: string;
 }): Promise<MaSku> {
+  const body: Record<string, unknown> = {
+    name: input.name.trim(),
+    kind: input.kind,
+    sessions: Math.max(0, Math.trunc(Number(input.sessions) || 0)),
+    months: Math.max(1, Math.trunc(Number(input.months) || 1)),
+    price: Math.max(0, Math.trunc(Number(input.price) || 0)),
+    deposit: Math.max(0, Math.trunc(Number(input.deposit) || 0)),
+    note: input.note.trim(),
+  };
+  if (input.activationWindowDays != null && input.activationWindowDays > 0) {
+    body.activation_window_days = Math.trunc(input.activationWindowDays);
+  }
+
   const res = await crmFetch<{ data: ApiSku }>("/skus", {
     method: "POST",
-    body: JSON.stringify({
-      name: input.name.trim(),
-      kind: input.kind,
-      sessions: Math.max(0, Math.trunc(Number(input.sessions) || 0)),
-      months: Math.max(1, Math.trunc(Number(input.months) || 1)),
-      price: Math.max(0, Math.trunc(Number(input.price) || 0)),
-      deposit: Math.max(0, Math.trunc(Number(input.deposit) || 0)),
-      note: input.note.trim(),
-    }),
+    body: JSON.stringify(body),
   });
   return mapMaSku(res.data);
 }

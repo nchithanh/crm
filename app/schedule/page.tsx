@@ -91,7 +91,7 @@ export default function SchedulePage() {
   const courses = maMode ? maData.courses : demoCourses;
   const branches = maMode ? maData.branches : demoBranches;
   const rooms = maMode ? maData.rooms : demoRooms;
-  const users = maMode ? maData.teachers : demoUsers;
+  const users = maMode ? maData.people : demoUsers;
   const classes = sessions;
   const students = demoStudents;
   const [mode, setMode] = useState<"week" | "month">("week");
@@ -110,7 +110,7 @@ export default function SchedulePage() {
   const today = localDayKey();
   const [nowMin, setNowMin] = useState(() => nowMinutesOfDay());
 
-  const teachers = users.filter((u) => u.role === "teacher");
+  const teachers = maMode ? maData.teachers : users.filter((u) => u.role === "teacher");
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => shiftDay(mondayOf(weekOffset), i)), [weekOffset]);
   const monthCells = useMemo(() => {
     const now = new Date();
@@ -586,6 +586,7 @@ export default function SchedulePage() {
                   classes: maData.classes,
                   courses: maData.courses,
                   teachers: maData.teachers,
+                  people: maData.people,
                   rooms: maData.rooms,
                   branches: maData.branches,
                   onReload: maData.reload,

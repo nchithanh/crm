@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-14
+
+- **Khóa · Kỳ hiện tại gọn:** ẩn buổi đã sinh / số buổi KH / kỳ trước·sau; Sắp·Đang·Đã·Hủy ghép 1 dòng badge.
+- **Khóa · hero start/end:** facts chung có **Ngày bắt đầu khóa** (`program_start_day` = kỳ 1) + **Ngày kết thúc khóa**.
+- **Khóa · detail tách facts:** hero chỉ thông tin chung khóa; card «Kỳ hiện tại» gồm facts kỳ + **Lịch sử kỳ** nhúng (một card).
+- **Khóa · warn kỳ sau:** badge/banner «Chưa có kỳ kế tiếp» chỉ khi CT mới có 1 kỳ (`term_count <= 1`). Đã có ≥2 kỳ mà đang ở kỳ cuối → nhãn «Đang ở kỳ cuối»; CTA «Sinh kỳ kế tiếp» vẫn hiện. Payload thêm `term_count`.
+- **Khóa · lịch sử kỳ:** badge **Đã qua / Đang học / Sắp tới** theo ngày; highlight kỳ đang học; mặc định mở kỳ đang học.
+- **Khóa · ngày kết thúc:** bỏ nhãn «Biên chương trình»; create/update có «Ngày kết thúc khóa» (`program_end_day`); generate / open-next chặn buổi/kỳ ngoài hạn. Không còn auto end = buổi preview cuối.
+- **Ship model B + pending:** BE DDL `course_terms` / `term_id` / `activation_window_days` / pending fields + backfill A→B; generate/open-next trên cùng CT; carry đổi `term_id`; `POST …/subscriptions/{id}/activate`. FE list/detail 1 CT; series = kỳ; activate UI; SKU `activation_window_days`. Docs BE `courses.md` / `subscriptions.md` đánh dấu ship.
+- **FE hướng B (contract):** `crm-courses` map `current_term_id` / `next_term_id`; open-next refresh cùng course; subscriptions `pending` + activate.
+- **SoT hướng B (docs):** đã chuyển sang ship (không còn “mục tiêu”).
+
+## 2026-12-13
+
+- **Khóa · list phân biệt kỳ:** dưới tên hiện `Kỳ N · start → end` (mỗi dòng = 1 kỳ; bỏ code trên list).
+- **Ghi danh giữa khóa · đủ SKU:** không còn prorate theo buổi còn lại kỳ này. Cấp đủ buổi/giá SKU; kỳ này thiếu buổi → học tiếp kỳ sau (carry). BE `enrollMidCourse` + installment; FE preview/confirm; docs subscriptions/flows/pages.
+- **Sinh buổi · confirm giờ:** dialog xác nhận dùng giờ buổi đã chọn (đồng nhất / có giờ riêng), không còn luôn hiện giờ mẫu.
+- **Buổi học · tên GV:** catalog MA gộp staff + teachers (`people`) để list buổi / lịch / drawer hiện tên khi boss/staff dạy (trước đó `—`).
+- **Khóa · list cảnh báo:** item chưa sinh buổi / chưa có kỳ sau — viền vàng + 1 tag lý do (thay cụm badge status).
+- **Khóa · detail đủ facts:** hero lưới thêm mã, style, level, thứ học, giờ mẫu, số buổi kế hoạch / đã sinh, thời lượng tháng, trợ giảng, link kỳ trước/sau; **status stage buổi** (sắp/đang/đã/hủy) + trạng thái khóa / sinh buổi.
+- **Khóa · sinh kỳ = sinh lớp:** bỏ stub kỳ trống sau generate. `POST /courses/{id}/open-next-term` tạo kỳ sau + sinh buổi một bước. FE luôn cảnh báo khi chưa có kỳ kế tiếp + CTA «Sinh kỳ kế tiếp» (drawer).
+- **Khóa · lịch sử kỳ:** BE `GET /courses/{id}/series` (các kỳ cùng series + đếm buổi theo status). FE block «Lịch sử kỳ» dưới hero: timeline, accordion buổi, link mở kỳ khác.
+- **Khóa · detail bố cục gọn:** 1 hero card (tên + status + 1 primary CTA) + lưới label–value (kỳ, lịch, biên CT, CN, phòng, sĩ số, GV, mã); alert kỳ sau 1 dòng. Overview chỉ mô tả — không dump KPI/bảng; tab Classes/Teachers độc lập.
+- **Khóa · chuỗi kỳ (series):** 1 course = 1 kỳ; sau `generate-classes` BE tự tạo stub kỳ sau + carry gói còn buổi. FE map `series_*` / `next_term_needs_generate` / `next_course_code`; list + detail badge nhắc sinh buổi; banner «Mở kỳ sau»; popup sau sinh nếu có kỳ sau / carry. Docs: `ma-courses-api.md`, BE `context/crm/courses.md`.
+
 ## 2026-12-12
 
 - **Khóa học · sửa khóa:** chi tiết khóa nút «Sửa khóa» mở `CourseCreateDrawer` (mode edit). Đổi tên / sĩ số / GV / phòng / giờ / mô tả / trạng thái; sau khi đã sinh buổi thì khóa chi nhánh · ngày bắt đầu · thứ · số buổi. MA `PATCH /courses/{id}`; demo `updateCourse`. Không cho sĩ số < số HV hiện tại.
