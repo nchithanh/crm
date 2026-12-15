@@ -14,7 +14,7 @@ import { db } from "@/lib/db";
 import { useI18n } from "@/lib/i18n";
 import { canJoinAtSession, levelLabel } from "@/lib/rules";
 import { quotePromotion, splitCodes } from "@/lib/promotions";
-import { nextJoinSession, proratedFee, sessionsLeftInCourse } from "@/lib/schedule";
+import { nextJoinSession, sessionsLeftInCourse } from "@/lib/schedule";
 import { formatVnd } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
@@ -71,7 +71,7 @@ function DemoMidEnrollPage() {
   }, [courses, sessions, students, lang, t]);
   const picked = offers.find((o) => o.course.id === classId);
   const pack = packages.find((p) => p.id === packageId);
-  const price = pack && picked ? proratedFee(pack.price, pack.sessions, picked.granted) : 0;
+  const price = pack?.price ?? 0;
   const usedPromoIds = subscriptions.filter((row) => row.studentId === studentId && row.promotionId).map((row) => row.promotionId as string);
   const selectedPromo = promotions.find((row) => row.id === promotionId);
   const promoQuote = selectedPromo && pack && picked
@@ -148,7 +148,7 @@ function DemoMidEnrollPage() {
     guard.ask(
       {
         title: "Xác nhận ghi danh giữa khóa?",
-        message: `«${student?.name ?? ""}» → ${picked?.course.name ?? ""}${picked ? ` · ${picked.granted} buổi` : ""}`,
+        message: `«${student?.name ?? ""}» → ${picked?.course.name ?? ""}${pack ? ` · ${pack.sessions} buổi SKU` : ""}${picked ? ` · kỳ này ${picked.granted} buổi` : ""}`,
         confirmLabel: t.enroll.confirm,
       },
       confirm,
@@ -167,7 +167,7 @@ function DemoMidEnrollPage() {
     });
     setBusy(false);
     if (err) throw new Error(err);
-    const doneText = picked ? t.enroll.doneWithSessions.replace("{n}", String(picked.granted)) : t.enroll.done;
+    const doneText = pack ? t.enroll.doneWithSessions.replace("{n}", String(pack.sessions)) : t.enroll.done;
     setDone(doneText);
     notifySuccess(doneText);
     setError("");
@@ -261,8 +261,8 @@ function DemoMidEnrollPage() {
       {step === 3 && picked && !done ? (
         <section className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
           <p className="text-sm text-slate-500">{picked.course.name} · vào từ buổi {picked.next?.index}</p>
-          <p className="mt-2 text-4xl font-bold tabular-nums">{picked.granted}</p>
-          <p className="text-sm text-slate-500">Buổi còn lại của khóa, không tính buổi đã hủy</p>
+          <p className="mt-2 text-4xl font-bold tabular-nums">{pack?.sessions ?? "—"}</p>
+          <p className="text-sm text-slate-500">Buổi gói SKU (đủ gói). Kỳ này còn {picked.granted} buổi — phần còn lại học kỳ sau.</p>
           <label className="mt-4 block text-sm">
             <span className="text-slate-500">{t.pages.pack}</span>
             <select className={`${inputClass} mt-1`} value={packageId} onChange={(e) => setPackageId(e.target.value)}>
@@ -272,8 +272,8 @@ function DemoMidEnrollPage() {
           </label>
           {pack && seeMoney ? (
             <div className="mt-4 rounded-xl bg-slate-50 p-3 text-sm">
-              <p>Giá theo tỷ lệ: {formatVnd(price)}</p>
-              <p className="text-slate-500">{picked.granted}/{pack.sessions} buổi của {pack.name}. Học phí mẫu của studio.</p>
+              <p>Học phí SKU: {formatVnd(price)}</p>
+              <p className="text-slate-500">Kỳ này {picked.granted}/{pack.sessions} buổi · {pack.name}. Thu đủ gói.</p>
             </div>
           ) : null}
           {pack && !seeMoney ? <p className="mt-3 text-sm text-slate-500">Giá ẩn với giáo viên. Vẫn ghi được số buổi.</p> : null}
@@ -285,7 +285,7 @@ function DemoMidEnrollPage() {
           <dl className="grid gap-2 sm:grid-cols-2">
             <div><dt className="text-slate-500">{t.enroll.student}</dt><dd className="font-semibold">{student.name}</dd></div>
             <div><dt className="text-slate-500">{t.enroll.course}</dt><dd className="font-semibold">{picked.course.name}</dd></div>
-            <div><dt className="text-slate-500">{t.enroll.extra}</dt><dd className="font-semibold">{picked.granted}</dd></div>
+            <div><dt className="text-slate-500">{t.enroll.extra}</dt><dd className="font-semibold">{pack?.sessions ?? picked.granted}</dd></div>
             <div><dt className="text-slate-500">{t.enroll.pack}</dt><dd className="font-semibold">{pack?.name}</dd></div>
             {seeMoney ? <div><dt className="text-slate-500">{t.enroll.due}</dt><dd className="font-semibold tabular-nums">{formatVnd(promoQuote?.payable ?? pack?.price ?? price)}</dd></div> : null}
           </dl>

@@ -33,7 +33,7 @@ export default function ClassesPage() {
 
   const classes = maMode ? maData.classes : demoClasses;
   const courses = maMode ? maData.courses : demoCourses;
-  const users = maMode ? maData.teachers : demoUsers;
+  const users = maMode ? maData.people : demoUsers;
   const rooms = maMode ? maData.rooms : demoRooms;
   const branches = maMode ? maData.branches : demoBranches;
   const courseTeachers = useMemo(
@@ -55,7 +55,10 @@ export default function ClassesPage() {
   const [pageSize, setPageSize] = useState(20);
   const today = localDayKey();
 
-  const teachers = useMemo(() => users.filter((u) => u.role === "teacher"), [users]);
+  const teachers = useMemo(
+    () => (maMode ? maData.teachers : users.filter((u) => u.role === "teacher")),
+    [maMode, maData.teachers, users],
+  );
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -132,6 +135,7 @@ export default function ClassesPage() {
                   classes: maData.classes,
                   courses: maData.courses,
                   teachers: maData.teachers,
+                  people: maData.people,
                   rooms: maData.rooms,
                   branches: maData.branches,
                   onReload: maData.reload,

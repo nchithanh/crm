@@ -16,6 +16,7 @@ export function subscriptionInvalidReason(
   opts?: { day?: string; courseId?: string },
 ): SubInvalidReason | null {
   if (!sub) return "missing";
+  if (sub.status === "pending") return "inactive";
   if (sub.status !== "active") return "inactive";
   const day = opts?.day ?? localDayKey();
   if (day < sub.day) return "not_started";

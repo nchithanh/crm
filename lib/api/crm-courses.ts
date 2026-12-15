@@ -8,12 +8,48 @@ export type MaCourse = Course & {
   studentCount: number;
   teachers: CourseTeacher[];
   roomIds: string[];
+  /** Model B: kỳ đang học (`course_terms.id`). */
+  currentTermId: string | null;
+  seriesId: string | null;
+  /** Số thứ tự kỳ hiện tại (`term_no`). */
+  seriesTerm: number | null;
+  /** Tổng số kỳ đã mở trong CT. */
+  termCount: number;
+  previousCourseId: string | null;
+  previousCourseCode: string | null;
+  previousCourseStartDay: string | null;
+  previousTermId: string | null;
+  nextCourseId: string | null;
+  nextCourseCode: string | null;
+  nextCourseStartDay: string | null;
+  /** Kỳ kế tiếp (`course_terms.id`) nếu đã mở. */
+  nextTermId: string | null;
+  /** Ngày bắt đầu khóa (kỳ 1), không phải start kỳ hiện tại. */
+  programStartDay: string | null;
+  programEndDay: string | null;
+  /** Đã sinh buổi kỳ hiện tại nhưng chưa có kỳ N+1 (hoặc chưa sinh buổi kỳ sau). */
+  nextTermNeedsGenerate: boolean;
 };
 
 type ApiCourseTeacher = { teacher_id: number; role: string };
 type ApiCourse = {
   id: number;
   code: string;
+  current_term_id?: number | null;
+  series_id?: string | null;
+  series_term?: number | null;
+  term_count?: number | null;
+  previous_course_id?: number | null;
+  previous_course_code?: string | null;
+  previous_course_start_day?: string | null;
+  previous_term_id?: number | null;
+  next_course_id?: number | null;
+  next_course_code?: string | null;
+  next_course_start_day?: string | null;
+  next_term_id?: number | null;
+  program_start_day?: string | null;
+  program_end_day?: string | null;
+  next_term_needs_generate?: boolean;
   branch_id: number;
   name: string;
   style: string;
@@ -79,6 +115,21 @@ export function mapMaCourse(c: ApiCourse): MaCourse {
     studentCount: c.student_count ?? 0,
     teachers,
     roomIds,
+    currentTermId: c.current_term_id ? String(c.current_term_id) : null,
+    seriesId: c.series_id ? String(c.series_id) : null,
+    seriesTerm: c.series_term != null ? Number(c.series_term) : null,
+    termCount: c.term_count != null ? Number(c.term_count) : (c.series_term != null ? Number(c.series_term) : 0),
+    previousCourseId: c.previous_course_id ? String(c.previous_course_id) : null,
+    previousCourseCode: c.previous_course_code ? String(c.previous_course_code) : null,
+    previousCourseStartDay: c.previous_course_start_day || null,
+    previousTermId: c.previous_term_id ? String(c.previous_term_id) : null,
+    nextCourseId: c.next_course_id ? String(c.next_course_id) : null,
+    nextCourseCode: c.next_course_code ? String(c.next_course_code) : null,
+    nextCourseStartDay: c.next_course_start_day || null,
+    nextTermId: c.next_term_id ? String(c.next_term_id) : null,
+    programStartDay: c.program_start_day || null,
+    programEndDay: c.program_end_day || null,
+    nextTermNeedsGenerate: Boolean(c.next_term_needs_generate),
   };
 }
 
@@ -233,17 +284,96 @@ export function mapMaClass(c: ApiClass): StudioClass {
   };
 }
 
-export async function fetchMaCourseClasses(courseId: string): Promise<StudioClass[]> {
-  const res = await crmFetch<{ data: ApiClass[] }>(`/courses/${courseId}/classes`);
+export async function fetchMaCourseClasses(
+  courseId: string,
+  opts?: { termId?: string },
+): Promise<StudioClass[]> {
+  const q = new URLSearchParams();
+  if (opts?.termId) q.set("term_id", opts.termId);
+  const qs = q.toString();
+  const res = await crmFetch<{ data: ApiClass[] }>(
+    `/courses/${courseId}/classes${qs ? `?${qs}` : ""}`,
+  );
   return (res.data ?? []).map(mapMaClass);
+}
+
+export type MaSeriesTerm = {
+  id: string;
+  code: string;
+  name: string;
+  seriesId: string | null;
+  seriesTerm: number | null;
+  startDay: string;
+  endDay: string;
+  active: boolean;
+  classesGenerated: boolean;
+  classCount: number;
+  upcomingCount: number;
+  ongoingCount: number;
+  completedCount: number;
+  cancelledCount: number;
+  isCurrent: boolean;
+};
+
+type ApiSeriesTerm = {
+  id: number;
+  code: string;
+  name: string;
+  series_id?: string | null;
+  series_term?: number | null;
+  start_day: string | null;
+  end_day: string | null;
+  active: boolean;
+  classes_generated: boolean;
+  class_count: number;
+  upcoming_count?: number;
+  ongoing_count?: number;
+  completed_count?: number;
+  cancelled_count?: number;
+  is_current: boolean;
+};
+
+export function mapMaSeriesTerm(t: ApiSeriesTerm): MaSeriesTerm {
+  return {
+    id: String(t.id),
+    code: t.code || String(t.id),
+    name: t.name,
+    seriesId: t.series_id ? String(t.series_id) : null,
+    seriesTerm: t.series_term != null ? Number(t.series_term) : null,
+    startDay: t.start_day || "",
+    endDay: t.end_day || "",
+    active: Boolean(t.active),
+    classesGenerated: Boolean(t.classes_generated),
+    classCount: t.class_count ?? 0,
+    upcomingCount: t.upcoming_count ?? 0,
+    ongoingCount: t.ongoing_count ?? 0,
+    completedCount: t.completed_count ?? 0,
+    cancelledCount: t.cancelled_count ?? 0,
+    isCurrent: Boolean(t.is_current),
+  };
+}
+
+export async function fetchMaCourseSeries(courseId: string): Promise<MaSeriesTerm[]> {
+  const res = await crmFetch<{ data: ApiSeriesTerm[] }>(`/courses/${courseId}/series`);
+  return (res.data ?? []).map(mapMaSeriesTerm);
 }
 
 export async function apiGenerateCourseClasses(
   courseId: string,
   sessions: { day: string; start: string; end: string; room_id?: number; teacher_id?: number }[],
-): Promise<{ course: MaCourse; classes: StudioClass[] }> {
+): Promise<{
+  course: MaCourse;
+  classes: StudioClass[];
+  nextTerm: MaCourse | null;
+  carriedSubscriptions: number;
+}> {
   const res = await crmFetch<{
-    data: { course: ApiCourse; classes: ApiClass[] };
+    data: {
+      course: ApiCourse;
+      classes: ApiClass[];
+      next_term?: ApiCourse | null;
+      carried_subscriptions?: number;
+    };
   }>(`/courses/${courseId}/generate-classes`, {
     method: "POST",
     body: JSON.stringify({ sessions }),
@@ -251,5 +381,33 @@ export async function apiGenerateCourseClasses(
   return {
     course: mapMaCourse(res.data.course),
     classes: (res.data.classes ?? []).map(mapMaClass),
+    nextTerm: res.data.next_term ? mapMaCourse(res.data.next_term) : null,
+    carriedSubscriptions: Number(res.data.carried_subscriptions ?? 0),
+  };
+}
+
+/** Tạo kỳ kế tiếp + sinh buổi một bước. */
+export async function apiOpenNextTerm(
+  courseId: string,
+  sessions: { day: string; start: string; end: string; room_id?: number; teacher_id?: number }[],
+): Promise<{
+  course: MaCourse;
+  classes: StudioClass[];
+  carriedSubscriptions: number;
+}> {
+  const res = await crmFetch<{
+    data: {
+      course: ApiCourse;
+      classes: ApiClass[];
+      carried_subscriptions?: number;
+    };
+  }>(`/courses/${courseId}/open-next-term`, {
+    method: "POST",
+    body: JSON.stringify({ sessions }),
+  });
+  return {
+    course: mapMaCourse(res.data.course),
+    classes: (res.data.classes ?? []).map(mapMaClass),
+    carriedSubscriptions: Number(res.data.carried_subscriptions ?? 0),
   };
 }

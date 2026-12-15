@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CourseCreateDrawer } from "@/components/course-create-drawer";
 import { CourseGenerateClassesDrawer } from "@/components/course-generate-classes-drawer";
+import { CourseSeriesHistory } from "@/components/course-series-history";
 import { Badge, Button } from "@/components/ui";
 import { canCourseAction, canSeeTab } from "@/lib/access";
 import {
@@ -20,9 +21,10 @@ import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/copy";
 import { levelLabel } from "@/lib/rules";
 import { tabKeyFor } from "@/lib/tabs";
-import { cn, initials, localDayKey } from "@/lib/utils";
+import { cn, initials, localDayKey, weekdayShort } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Branch, Course, Room, StudioClass, User } from "@/types";
+import type { ReactNode } from "react";
 
 const tabs = ["overview", "classes", "students", "teachers", "subscriptions"] as const;
 type Tab = (typeof tabs)[number];
@@ -32,7 +34,7 @@ export type CourseDetailSource =
   | { kind: "demo-id"; id: string };
 
 export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const canGenerate = canCourseAction(role, "generate");
   const canEdit = canCourseAction(role, "edit");
@@ -85,6 +87,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const [maBranches, setMaBranches] = useState<Branch[]>([]);
   const [maRooms, setMaRooms] = useState<Room[]>([]);
   const [genOpen, setGenOpen] = useState(false);
+  const [openNextOpen, setOpenNextOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [maTick, setMaTick] = useState(0);
 
@@ -140,9 +143,28 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     () => [...classes].sort((a, b) => a.day.localeCompare(b.day) || a.index - b.index),
     [classes],
   );
+  const classStatusCounts = useMemo(() => {
+    const counts = { upcoming: 0, ongoing: 0, completed: 0, cancelled: 0 };
+    for (const c of sortedClasses) {
+      if (c.status === "upcoming") counts.upcoming += 1;
+      else if (c.status === "ongoing") counts.ongoing += 1;
+      else if (c.status === "completed") counts.completed += 1;
+      else if (c.status === "cancelled") counts.cancelled += 1;
+    }
+    return counts;
+  }, [sortedClasses]);
   const today = localDayKey();
   const renewSoon = subscriptions.filter((s) => s.status === "active" && s.endDay <= today);
   const maGenerated = isMa ? Boolean(maCourse?.classesGenerated) : sortedClasses.length > 0;
+  const seriesTerm = isMa ? maCourse?.seriesTerm : null;
+  // Đang ở kỳ cuối (có thể mở thêm) — khác với warn «chưa từng có kỳ sau».
+  const atLastTerm =
+    isMa &&
+    Boolean(maCourse?.classesGenerated) &&
+    !maCourse?.nextTermId &&
+    !maCourse?.nextTermNeedsGenerate;
+  // Warn chỉ khi CT mới có 1 kỳ (chưa từng mở kỳ kế tiếp).
+  const missingNextTerm = atLastTerm && (maCourse?.termCount ?? 0) <= 1;
 
   if (source.kind === "ma-code" && !maCode) {
     return <p className="text-sm text-slate-500">{t.common.notFound}</p>;
@@ -157,6 +179,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
   const activeCourse = course;
   const branch = branches.find((b) => b.id === activeCourse.branchId);
   const room = rooms.find((r) => r.id === activeCourse.roomId);
+  const mainTeacher = users.find((u) => u.id === activeCourse.teacherId);
   const seatedCount = isMa
     ? (maCourse && "studentCount" in maCourse ? (maCourse.studentCount ?? 0) : 0)
     : students.length;
@@ -165,6 +188,7 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     teachers: isMa ? (maCourse?.teachers ?? []) : teachers,
     classesGenerated: isMa ? Boolean(maCourse?.classesGenerated) : sortedClasses.length > 0,
     studentCount: seatedCount,
+    programEndDay: isMa ? (maCourse?.programEndDay ?? null) : null,
   };
 
   const tabLabel: Record<Tab, string> = {
@@ -174,7 +198,142 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
     teachers: `${t.nav.teachers} (${teachers.length})`,
     subscriptions: `Subscriptions (${subscriptions.length})`,
   };
-  const show = (id: Tab) => visibleTabs.includes(id) && (activeTab === "overview" || activeTab === id);
+  /** Chỉ nội dung tab đang chọn — overview không dump toàn bộ section. */
+  const show = (id: Tab) => visibleTabs.includes(id) && activeTab === id;
+
+  const primaryGenerate = isMa && canGenerate && !maGenerated;
+  const primaryOpenNext =
+    isMa && canGenerate && maGenerated && atLastTerm && course.active;
+  const termScheduleLabel = [
+    course.startDay || "—",
+    course.endDay ? `→ ${course.endDay}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const weekdaysLabel =
+    course.weekdays?.length > 0
+      ? [...course.weekdays]
+          .map(Number)
+          .sort((a, b) => (a === 0 ? 7 : a) - (b === 0 ? 7 : b))
+          .map((d) => weekdayShort(d, lang))
+          .join(", ")
+      : "—";
+  const assistantNames = teachers
+    .filter((ct) => ct.role === "assistant")
+    .map((ct) => users.find((u) => u.id === ct.teacherId)?.name)
+    .filter(Boolean) as string[];
+  type FactRow = { label: string; value: ReactNode };
+  const courseFactRows: FactRow[] = [
+    ...(isMa && course.code
+      ? [{ label: t.catalog.courseCode, value: course.code }]
+      : []),
+    {
+      label: t.catalog.courseStatus,
+      value: (
+        <Badge tone={course.active ? "ok" : "warn"}>
+          {course.active ? t.pages.open : t.pages.pausedCourse}
+        </Badge>
+      ),
+    },
+    { label: t.catalog.style, value: course.style || "—" },
+    { label: t.common.level, value: levelLabel(course.level) },
+    { label: t.catalog.weekdays, value: weekdaysLabel },
+    {
+      label: t.catalog.templateTime,
+      value:
+        course.start && course.end ? `${course.start}–${course.end}` : "—",
+    },
+    ...(isMa
+      ? [
+          {
+            label: t.catalog.courseStartDay,
+            value: maCourse?.programStartDay || course.startDay || "—",
+          },
+          {
+            label: t.catalog.courseEndDay,
+            value: maCourse?.programEndDay || t.catalog.courseEndDayOpen,
+          },
+        ]
+      : [
+          { label: t.catalog.courseStartDay, value: course.startDay || "—" },
+          {
+            label: t.catalog.courseEndDay,
+            value: course.endDay || t.catalog.courseEndDayOpen,
+          },
+        ]),
+    {
+      label: t.catalog.durationMonths,
+      value: String(course.durationMonths ?? 1),
+    },
+    { label: t.staffPage.branch, value: branch?.name || "—" },
+    { label: t.nav.rooms, value: room?.name || t.catalog.noDefaultRoom },
+    {
+      label: t.catalog.capacityMax,
+      value: isMa
+        ? String(course.capacity ?? 12)
+        : fill(t.catalog.studentsFill, { n: seatedCount, cap: course.capacity ?? 12 }),
+    },
+    { label: t.catalog.mainTeacher, value: mainTeacher?.name || "—" },
+    {
+      label: t.catalog.assistants,
+      value: assistantNames.length > 0 ? assistantNames.join(", ") : t.catalog.noAssistants,
+    },
+  ];
+  const termFactRows: FactRow[] = [
+    {
+      label: t.catalog.generateStatus,
+      value: (
+        <Badge tone={maGenerated ? "ok" : "warn"}>
+          {maGenerated ? t.catalog.genDone : t.catalog.genNeedBadge}
+        </Badge>
+      ),
+    },
+    {
+      label: t.catalog.thisTerm,
+      value:
+        seriesTerm != null ? fill(t.catalog.seriesTerm, { n: seriesTerm }) : "—",
+    },
+    { label: t.catalog.termDates, value: termScheduleLabel || "—" },
+    {
+      label: t.nav.classes,
+      value: (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="ok">
+            {t.status.upcoming} {classStatusCounts.upcoming}
+          </Badge>
+          <Badge tone="info">
+            {t.status.ongoing} {classStatusCounts.ongoing}
+          </Badge>
+          <Badge tone="neutral">
+            {t.status.completed} {classStatusCounts.completed}
+          </Badge>
+          <Badge tone="danger">
+            {t.status.cancelled} {classStatusCounts.cancelled}
+          </Badge>
+        </div>
+      ),
+    },
+  ];
+
+  const renderFactGrid = (rows: FactRow[], opts?: { statusFullWidth?: boolean }) => (
+    <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2 xl:grid-cols-3">
+      {rows.map((row) => (
+        <div
+          key={row.label}
+          className={
+            opts?.statusFullWidth && row.label === t.nav.classes
+              ? "min-w-0 sm:col-span-2 xl:col-span-3"
+              : "min-w-0"
+          }
+        >
+          <dt className="text-xs font-medium text-slate-400">{row.label}</dt>
+          <dd className="mt-0.5 break-words text-sm font-semibold text-slate-900 tabular-nums">
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
 
   return (
     <div>
@@ -184,61 +343,88 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
         <span className="text-slate-800">{course.name}</span>
       </nav>
 
-      <header className="mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="crm-page-title">{course.name}</h1>
-          <p className="crm-lead mt-1">
-            {course.style} · {levelLabel(course.level)} · {course.slot}
-          </p>
-          <p className="crm-body mt-1.5 text-slate-600">
-            {isMa ? null : (
+      <header className="crm-card-elev mt-3 rounded-2xl border border-[var(--border)] bg-white p-4 md:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="crm-page-title">{course.name}</h1>
+              <Badge tone={course.active ? "ok" : "warn"}>
+                {course.active ? t.pages.open : t.pages.pausedCourse}
+              </Badge>
+              {isMa ? (
+                !maGenerated ? (
+                  <Badge tone="warn">{t.catalog.genNeedBadge}</Badge>
+                ) : (
+                  <Badge tone="ok">{t.catalog.genDone}</Badge>
+                )
+              ) : null}
+              {renewSoon.length > 0 ? <Badge tone="danger">Renew {renewSoon.length}</Badge> : null}
+            </div>
+            <p className="crm-lead mt-1.5">
+              {course.style} · {levelLabel(course.level)}
+              {course.slot ? ` · ${course.slot}` : ""}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {canEdit ? (
+              <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
+                {t.access.courseEdit}
+              </Button>
+            ) : null}
+            {primaryGenerate ? (
+              <Button type="button" onClick={() => setGenOpen(true)}>
+                {t.catalog.genCta}
+              </Button>
+            ) : null}
+            {primaryOpenNext ? (
+              <Button type="button" onClick={() => setOpenNextOpen(true)}>
+                {t.catalog.openNextCta}
+              </Button>
+            ) : null}
+            {!isMa ? (
               <>
-                {t.catalog.capacityCurrent}:{" "}
-                <span className="font-semibold tabular-nums text-slate-900">{students.length}</span>
-                <span className="mx-1.5 text-slate-300">·</span>
+                <Link
+                  href="/schedule"
+                  className="crm-outline inline-flex h-10 items-center rounded-xl border-[1.5px] border-[var(--brand-500)] px-3.5 text-sm font-semibold text-[var(--brand-500)]"
+                >
+                  {t.nav.schedule}
+                </Link>
+                <Link
+                  href="/mid-course-enroll"
+                  className="inline-flex h-10 items-center rounded-xl bg-[var(--brand-500)] px-3.5 text-sm font-semibold text-white"
+                >
+                  {t.nav.midEnroll}
+                </Link>
               </>
-            )}
-            {t.catalog.capacityMax}: <span className="font-semibold tabular-nums text-slate-900">{course.capacity ?? 12}</span>
-            {isMa ? null : (
-              <span className="crm-meta ml-1.5">
-                ({fill(t.catalog.studentsFill, { n: students.length, cap: course.capacity ?? 12 })})
-              </span>
-            )}
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1">
-            <Badge tone={course.active ? "ok" : "warn"}>{course.active ? t.pages.open : t.pages.pausedCourse}</Badge>
-            {isMa && course.code ? <Badge tone="neutral">{course.code}</Badge> : null}
-            {branch ? <Badge tone="info">{branch.name}</Badge> : null}
-            {room ? <Badge>{room.name}</Badge> : <Badge tone="neutral">{t.catalog.noDefaultRoom}</Badge>}
-            {renewSoon.length > 0 ? <Badge tone="danger">Renew {renewSoon.length}</Badge> : null}
+            ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {canEdit ? (
-            <Button type="button" variant="outline" onClick={() => setEditOpen(true)}>
-              {t.access.courseEdit}
-            </Button>
-          ) : null}
-          {isMa && canGenerate && !maGenerated ? (
-            <Button type="button" onClick={() => setGenOpen(true)}>
-              {t.catalog.genCta}
-            </Button>
-          ) : null}
-          {isMa && maGenerated ? (
-            <Badge tone="ok">{t.catalog.genDone}</Badge>
-          ) : null}
-          {!isMa ? (
-            <>
-              <Link href="/schedule" className="crm-outline inline-flex h-10 items-center rounded-xl border-[1.5px] border-[var(--brand-500)] px-3.5 text-sm font-semibold text-[var(--brand-500)]">
-                {t.nav.schedule}
-              </Link>
-              <Link href="/mid-course-enroll" className="inline-flex h-10 items-center rounded-xl bg-[var(--brand-500)] px-3.5 text-sm font-semibold text-white">
-                {t.nav.midEnroll}
-              </Link>
-            </>
-          ) : null}
-        </div>
+
+        {renderFactGrid(courseFactRows)}
       </header>
+
+      <section
+        className="crm-card-elev mt-3 rounded-2xl border border-[var(--border)] bg-white p-4 md:p-5"
+        aria-labelledby="course-current-term-heading"
+      >
+        <h2 id="course-current-term-heading" className="text-sm font-semibold text-slate-900">
+          {t.catalog.currentTermSection}
+        </h2>
+        {renderFactGrid(termFactRows, { statusFullWidth: true })}
+        {missingNextTerm ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2.5">
+            <p className="text-sm text-amber-900">{t.catalog.missingNextBanner}</p>
+            {primaryOpenNext ? (
+              <Button type="button" onClick={() => setOpenNextOpen(true)}>
+                {t.catalog.openNextCta}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+        {isMa && maCourse ? (
+          <CourseSeriesHistory courseId={maCourse.id} refreshKey={maTick} embedded />
+        ) : null}
+      </section>
 
       {editOpen && canEdit ? (
         <CourseCreateDrawer
@@ -270,7 +456,19 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
       {genOpen && isMa ? (
         <CourseGenerateClassesDrawer
           course={course}
+          courseEndDay={maCourse?.programEndDay ?? null}
+          mode="generate"
           onClose={() => setGenOpen(false)}
+          onDone={() => setMaTick((n) => n + 1)}
+        />
+      ) : null}
+
+      {openNextOpen && isMa ? (
+        <CourseGenerateClassesDrawer
+          course={course}
+          courseEndDay={maCourse?.programEndDay ?? null}
+          mode="open-next"
+          onClose={() => setOpenNextOpen(false)}
           onDone={() => setMaTick((n) => n + 1)}
         />
       ) : null}
@@ -293,72 +491,27 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
         ))}
       </div>
 
-      <div key={activeTab} className={cn("crm-tab-panel mt-4", activeTab === "overview" && "space-y-8")}>
+      <div key={activeTab} className="crm-tab-panel mt-4">
         {activeTab === "overview" ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-6 gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-3">
-              {(
-                [
-                  { label: t.nav.classes, n: String(sortedClasses.length), go: "classes" as Tab | null, wide: false },
-                  ...(!isMa
-                    ? [{ label: t.catalog.capacityCurrent, n: String(students.length), go: "students" as Tab | null, wide: false }]
-                    : []),
-                  { label: t.catalog.capacityMax, n: String(course.capacity ?? 12), go: null as Tab | null, wide: false },
-                  { label: t.nav.teachers, n: String(teachers.length), go: "teachers" as Tab | null, wide: true },
-                  ...(!isMa
-                    ? [{ label: "Subscriptions", n: String(subscriptions.length), go: "subscriptions" as Tab | null, wide: true }]
-                    : []),
-                ]
-              ).map((card) => {
-                const className = cn(
-                  "rounded-xl border border-[var(--border)] bg-[var(--card)] p-3 text-left md:col-span-1 md:p-4",
-                  card.wide ? "col-span-3" : "col-span-2",
-                );
-                const body = (
-                  <>
-                    <p className="text-xs leading-snug text-[var(--muted)] md:text-sm">{card.label}</p>
-                    <p className="mt-1 text-xl font-extrabold tabular-nums leading-none text-slate-900 md:text-[2rem]">{card.n}</p>
-                  </>
-                );
-                const go = card.go;
-                if (go) {
-                  return (
-                    <button key={card.label} type="button" onClick={() => setTab(go)} className={`${className} hover:border-[var(--brand-300)]`}>
-                      {body}
-                    </button>
-                  );
-                }
-                return (
-                  <div key={card.label} className={className}>
-                    {body}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="rounded-xl border border-[var(--border)] bg-white p-4 text-sm text-slate-600">
-              <p>{course.description || "—"}</p>
-              <p className="mt-2 text-slate-400">
-                {course.startDay} → {course.endDay} · {course.sessionCount} buổi · {t.catalog.capacityCurrent} {students.length} · {t.catalog.capacityMax} {course.capacity ?? 12}
-              </p>
-            </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-4 text-sm leading-relaxed text-slate-600 md:p-5">
+            <h2 className="crm-section-title mb-2">{t.catalog.description}</h2>
+            <p>{course.description?.trim() ? course.description : t.catalog.overviewEmptyDesc}</p>
           </div>
         ) : null}
 
         {show("classes") ? (
           <section>
-            {activeTab === "overview" ? <h2 className="crm-section-title mb-3">{tabLabel.classes}</h2> : null}
-            {isMa && canGenerate && !maGenerated ? (
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-[var(--brand-300)] bg-[var(--brand-50)] px-4 py-3">
-                <p className="text-sm text-[var(--brand-700,#3c3b87)]">{t.catalog.genLead}</p>
-                <Button type="button" onClick={() => setGenOpen(true)}>
-                  {t.catalog.genCta}
-                </Button>
-              </div>
-            ) : null}
             {sortedClasses.length === 0 ? (
-              <p className="rounded-xl border border-[var(--border)] bg-white px-4 py-6 text-sm text-slate-500">
-                {isMa ? t.catalog.genLead : "—"}
-              </p>
+              <div className="rounded-2xl border border-dashed border-[var(--border)] bg-white px-4 py-8 text-center">
+                <p className="text-sm text-slate-500">
+                  {isMa ? t.catalog.genLead : "—"}
+                </p>
+                {primaryGenerate ? (
+                  <Button type="button" className="mt-3" onClick={() => setGenOpen(true)}>
+                    {t.catalog.genCta}
+                  </Button>
+                ) : null}
+              </div>
             ) : (
               <div className="overflow-auto rounded-xl border border-[var(--border)] bg-white">
                 <table className="w-full min-w-[720px] text-sm">
@@ -412,7 +565,6 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
 
         {show("students") ? (
           <section>
-            {activeTab === "overview" ? <h2 className="crm-section-title mb-3">{tabLabel.students}</h2> : null}
             <div className="overflow-auto rounded-xl border border-[var(--border)] bg-white">
               <table className="w-full min-w-[640px] text-sm">
                 <thead className="bg-slate-50 text-left">
@@ -443,7 +595,6 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
 
         {show("teachers") ? (
           <section>
-            {activeTab === "overview" ? <h2 className="crm-section-title mb-3">{tabLabel.teachers}</h2> : null}
             <ul className="space-y-2">
               {teachers.map((ct) => {
                 const u = users.find((x) => x.id === ct.teacherId);
@@ -486,7 +637,6 @@ export function CourseDetailScreen({ source }: { source: CourseDetailSource }) {
 
         {show("subscriptions") ? (
           <section>
-            {activeTab === "overview" ? <h2 className="crm-section-title mb-3">{tabLabel.subscriptions}</h2> : null}
             <div className="overflow-auto rounded-xl border border-[var(--border)] bg-white">
               <table className="w-full min-w-[720px] text-sm">
                 <thead className="bg-slate-50 text-left">

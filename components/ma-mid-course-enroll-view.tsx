@@ -8,6 +8,7 @@ import { useConfirmAction } from "@/components/confirm-action";
 import { canSellSubscription } from "@/lib/access";
 import { fetchMaSkus, type MaSku } from "@/lib/api/crm-skus";
 import { apiCreateStudent, fetchMaStudents, type MaStudent } from "@/lib/api/crm-students";
+import type { MaCourse } from "@/lib/api/crm-courses";
 import { apiEnrollMidCourse } from "@/lib/api/crm-subscriptions";
 import { useMaCatalogData } from "@/lib/hooks/use-ma-catalog-data";
 import { useI18n } from "@/lib/i18n";
@@ -81,20 +82,15 @@ export function MaMidCourseEnrollView() {
 
   const picked = offers.find((o) => o.course.id === courseId);
   const sku = skus.find((s) => s.id === skuId);
-  const prorated =
-    sku && picked
-      ? picked.granted >= Math.max(1, sku.sessions)
-        ? sku.price
-        : Math.round((sku.price * picked.granted) / Math.max(1, sku.sessions))
-      : 0;
+  const listPrice = sku?.price ?? 0;
   const discountNum = Math.max(0, Math.trunc(Number(discount) || 0));
-  const payable = Math.max(0, prorated - discountNum);
+  const payable = Math.max(0, listPrice - discountNum);
 
   return (
     <div>
       <h1 className="crm-page-title">{t.nav.midEnroll}</h1>
       <p className="mt-1 text-sm text-slate-500">
-        Ghi danh học viên vào khóa đang chạy — tự tính số buổi còn lại và học phí theo tỷ lệ buổi.
+        Ghi danh theo SKU đủ buổi/giá. Kỳ này còn ít buổi hơn gói — phần còn lại học kỳ sau khi sinh kỳ kế tiếp.
       </p>
 
       {!canSell ? (
@@ -223,13 +219,20 @@ export function MaMidCourseEnrollView() {
             </div>
 
             {picked && sku ? (
-              <dl className="mt-4 grid max-w-sm grid-cols-2 gap-1 text-sm">
-                <dt className="text-slate-500">Số buổi được cấp</dt>
-                <dd className="text-right font-semibold tabular-nums">{picked.granted} buổi</dd>
-                <dt className="text-slate-500">Học phí theo buổi còn lại</dt>
-                <dd className="text-right tabular-nums">{formatVnd(prorated)}</dd>
+              <dl className="mt-4 grid max-w-md grid-cols-2 gap-1 text-sm">
+                <dt className="text-slate-500">Buổi gói (SKU)</dt>
+                <dd className="text-right font-semibold tabular-nums">{sku.sessions} buổi</dd>
+                <dt className="text-slate-500">Kỳ này còn</dt>
+                <dd className="text-right tabular-nums">{picked.granted} buổi</dd>
+                <dt className="text-slate-500">Học phí SKU</dt>
+                <dd className="text-right tabular-nums">{formatVnd(listPrice)}</dd>
                 <dt className="font-semibold">Thành tiền</dt>
                 <dd className="text-right text-base font-bold text-[var(--brand-600)] tabular-nums">{formatVnd(payable)}</dd>
+                {picked.granted < sku.sessions ? (
+                  <p className="col-span-2 mt-1 text-xs text-slate-500">
+                    Kỳ này {picked.granted}/{sku.sessions} buổi — phần còn lại học tiếp kỳ sau (carry).
+                  </p>
+                ) : null}
               </dl>
             ) : null}
 
@@ -242,22 +245,28 @@ export function MaMidCourseEnrollView() {
                   confirm.ask(
                     {
                       title: "Xác nhận ghi danh giữa khóa?",
-                      message: `${who ? `${who} · ` : ""}${picked?.course.name ?? "khóa đã chọn"} · ${sku?.name ?? ""} · ${picked?.granted ?? 0} buổi · thanh toán ${formatVnd(payable)}. Gói sẽ được ghi vào Subscription của học viên.`,
+                      message: `${who ? `${who} · ` : ""}${picked?.course.name ?? "khóa đã chọn"} · ${sku?.name ?? ""} · ${sku?.sessions ?? 0} buổi SKU · thanh toán ${formatVnd(payable)}. Kỳ này còn ${picked?.granted ?? 0} buổi; phần còn lại học kỳ sau.`,
                       confirmLabel: "Ghi danh",
                     },
                     async () => {
                       setBusy(true);
                       setDone("");
                       try {
+                        const program = picked?.course as MaCourse | undefined;
                         const res = await apiEnrollMidCourse({
                           studentId,
                           courseId,
                           skuId,
+                          termId: program?.currentTermId ?? undefined,
                           discountAmount: discountNum,
                           promotionName: promoName,
                           note,
                         });
-                        const doneText = `Đã ghi danh giữa khóa thành công (${res.grantedSessions} buổi · ${formatVnd(res.subscription.finalPrice)}).`;
+                        const pendingNote =
+                          res.subscription.status === "pending"
+                            ? " · Trạng thái chờ kích hoạt — kích hoạt tại mục Gói đã bán."
+                            : "";
+                        const doneText = `Đã ghi danh giữa khóa thành công (${res.grantedSessions} buổi SKU · ${formatVnd(res.subscription.finalPrice)}${res.termSessionsLeft ? ` · kỳ này ${res.termSessionsLeft} buổi` : ""}${pendingNote}).`;
                         setDone(doneText);
                         notifySuccess(doneText);
                         setDiscount("");
