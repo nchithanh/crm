@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AppShell } from "@/components/shell";
 import { BootSplash } from "@/components/boot-splash";
-import { SystemErrorDialog } from "@/components/system-error-dialog";
+import { SuccessPopup } from "@/components/success-popup";
 import { I18nProvider } from "@/lib/i18n";
 import { getStoredAuthMode } from "@/lib/auth-mode";
 import { bootStudio, resetBoot } from "@/lib/seed";
@@ -156,7 +156,7 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
             router.replace("/login");
           }}
         />
-        <SystemErrorDialog />
+        <SuccessPopup />
       </I18nProvider>
     );
   }
@@ -165,14 +165,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
     return (
       <I18nProvider>
         {children}
-        <SystemErrorDialog />
+        <SuccessPopup />
       </I18nProvider>
     );
   }
   return (
     <I18nProvider>
       <AppShell>{children}</AppShell>
-      <SystemErrorDialog />
+      <SuccessPopup />
     </I18nProvider>
   );
 }

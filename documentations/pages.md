@@ -14,7 +14,7 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 | `/classes` · `/classes/[id]` | Buổi học · filter (khóa/GV/phòng/status/ngày) + session drawer (roster / điểm danh / đổi GV·phòng / hủy / conflict) |
 | `/teachers` · `/teachers/[id]` | Giáo viên · courses + upcoming classes |
 | `/rooms` | Phòng — tab **Lịch phòng** + **Danh sách** CRUD |
-| `/subscriptions` | **MA:** danh mục SKU (tạo / ngừng bán), bán gói, list + hủy. Demo: Dexie. Gate điểm danh theo remaining |
+| `/subscriptions` | **MA:** danh mục SKU list đơn giản (tên · giá · trạng thái); bấm dòng mở drawer chi tiết (header loại/trạng thái, giá nổi, thẻ buổi/tháng/cọc/hạn kích hoạt, ghi chú); **Sửa** / **Thêm gói** form nhóm trường trong drawer; ngừng bán / mở bán lại từ detail (toast góc phải sau xác nhận); mặc định ẩn gói ngừng bán. Bán gói, list + hủy. Sửa SKU không đổi gói đã bán (snapshot). Demo: Dexie. Gate điểm danh theo remaining |
 | `/mid-course-enroll` | Ghi danh giữa khóa — bước 1 chọn HV bằng ô tìm nhanh (tên / SĐT / email / mã HV, `components/student-quick-picker.tsx`); đọc `?student=` từ drawer; preview **đủ buổi/giá SKU** + số buổi còn lại kỳ này (học tiếp kỳ sau); MA → `POST …/subscriptions/mid-course` |
 | `/promotion` | Chương trình giảm học phí. Điều kiện AND. Mã không / OR / AND. Áp lúc ghi danh và thu phí |
 | `/follow-up` | Pipeline lead / chăm sóc (lọc theo post CTA) |
@@ -40,6 +40,6 @@ Slug **EN** (canonical). Path VI / legacy redirect → EN (dev: `next.config`; P
 
 Redirect legacy → canonical: `/` → `/overview`; `/enroll` → `/mid-course-enroll`; `/leads` → `/follow-up`; `/finance/collect` `/fees` `/thu-hoc-phi` → `/collect-fees`; `/finance/debts` `/cong-no` → `/receivables`; `/finance/revenue` `/doanh-thu` → `/revenue`; `/finance/ledger` → `/collections`; `/ai` → `/dolphin-ai`; `/diem-danh-qr` → `/qr-attendance`; `/dat-phong` → `/room-bookings`; VI khác → EN như trước.
 
-**Thông báo thành công:** popup `SuccessPopup` (mount trong `AppShell`) qua `notifySuccess()`; lỗi giữ inline.
+**Thông báo thành công / thất bại:** toast góc phải trên `SuccessPopup` (mount trong `AuthGate`) qua `notifySuccess()` và lỗi API `crmFetch`/`crmUpload`. Validate field vẫn inline. Confirm giữ lỗi trong popup và thêm toast.
 
 **Xác nhận thao tác quan trọng:** dùng `ConfirmDialog` (không `window.confirm`). Hủy gói (Subscription MA), hủy buổi (class drawer), khóa nhân viên (`/staff`), xóa role (`/settings/access`).

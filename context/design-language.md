@@ -46,10 +46,11 @@ Quy ước MA: `loading && empty` → skeleton; có data cũ thì giữ UI + spi
 
 Đổi visual → cập nhật file này + `documentations/changelog.md` cùng task.
 
-## Thông báo thành công
+## Thông báo thành công / thất bại
 
-- Dùng popup `notifySuccess(msg)` (icon check xanh, giữa màn hình, tự đóng ~2.6s).
-- Không dùng dòng chữ xanh inline cho xác nhận thành công; lỗi vẫn inline (rose) hoặc `system-error` dialog.
+- Toast góc phải trên (`SuccessPopup`, mount trong `AuthGate`), dưới header, `z-[90]`. `notifySuccess(msg)`: icon check xanh, tự đóng ~3s, bấm để đóng.
+- Lỗi API `crmFetch` / `crmUpload` (4xx / 5xx / mạng, trừ 401): cùng toast, tự đóng ~5s. 5xx có link Zalo support.
+- Confirm: lỗi vẫn hiện trong popup và thêm toast. Validate từng field vẫn inline (rose). Không dùng dòng chữ xanh inline cho thành công.
 
 ## Xác nhận thao tác quan trọng
 
@@ -57,6 +58,7 @@ Quy ước MA: `loading && empty` → skeleton; có data cũ thì giữ UI + spi
 - Nút xác nhận `danger` (đỏ `rose-600`); nút phụ «Quay lại» outline. Lỗi API hiện trong popup, không đóng.
 - Không dùng `window.confirm` mới.
 - **Mọi CTA ghi dữ liệu** (tạo / lưu / sửa / xóa / đổi trạng thái / điểm danh / bảo lưu / thu tiền / ghi danh / phân công / cấu hình quyền…) đều hỏi xác nhận trước, cả nhánh MA (API) lẫn demo (Dexie). Dùng hook `useConfirmAction()` (`components/confirm-action.tsx`): `const guard = useConfirmAction();` → `guard.ask({ title, message, confirmLabel, tone }, run)` → render `{guard.dialog}` ở **gốc component**, ngoài drawer/modal/form (tránh bị cắt bởi overflow/transform). `run` **throw** `Error` để lỗi hiện trong popup (popup giữ nguyên để sửa).
+- Overlay: drawer `z-50`; teacher drawer `z-[60]`; modal / `ConfirmDialog` `z-[70]` (luôn trên drawer); command palette / lightbox `z-[80]`; toast thành công/lỗi `z-[90]`. Esc chỉ đóng lớp overlay trên cùng. Toast không khóa overlay.
 - Không hỏi xác nhận: copy / chia sẻ / mở Zalo / điều hướng / lọc / đánh dấu đã đọc từng thông báo / form công khai `/r/[slug]`.
 
 ## Chip ID & liên kết liên quan

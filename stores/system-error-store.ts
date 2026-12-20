@@ -1,6 +1,6 @@
 "use client";
 
-import { create } from "zustand";
+import { showApiErrorToast } from "@/stores/success-popup-store";
 
 export type SystemErrorKind = "client" | "server" | "network";
 
@@ -11,20 +11,6 @@ export type SystemErrorPayload = {
   message: string;
 };
 
-type SystemErrorState = {
-  open: boolean;
-  payload: SystemErrorPayload | null;
-  show: (payload: SystemErrorPayload) => void;
-  clear: () => void;
-};
-
-export const useSystemErrorStore = create<SystemErrorState>((set) => ({
-  open: false,
-  payload: null,
-  show: (payload) => set({ open: true, payload }),
-  clear: () => set({ open: false, payload: null }),
-}));
-
 /** Báo lỗi API toàn app (crmFetch / crmUpload). 401 không gọi. */
 export function reportSystemApiError(status: number, rawMessage: string) {
   if (status === 401) return;
@@ -33,7 +19,7 @@ export function reportSystemApiError(status: number, rawMessage: string) {
   const empty = !trimmed || trimmed === "fail" || trimmed === "unauthorized";
 
   if (status === 0 || rawMessage === "network") {
-    useSystemErrorStore.getState().show({
+    showApiErrorToast({
       kind: "network",
       status: 0,
       message: trimmed && trimmed !== "network" && trimmed !== "fail" ? trimmed : "",
@@ -42,7 +28,7 @@ export function reportSystemApiError(status: number, rawMessage: string) {
   }
 
   if (status >= 500) {
-    useSystemErrorStore.getState().show({
+    showApiErrorToast({
       kind: "server",
       status,
       message: empty ? "" : trimmed,
@@ -50,7 +36,7 @@ export function reportSystemApiError(status: number, rawMessage: string) {
     return;
   }
 
-  useSystemErrorStore.getState().show({
+  showApiErrorToast({
     kind: "client",
     status,
     message: empty ? "" : trimmed,

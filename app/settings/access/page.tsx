@@ -28,6 +28,8 @@ import { TAB_GROUPS, type TabKey } from "@/lib/tabs";
 import { cn } from "@/lib/utils";
 import { useAccessStore } from "@/stores/access-store";
 import { useAuthStore } from "@/stores/auth-store";
+import { notifyError, notifySuccess } from "@/stores/success-popup-store";
+import { CrmApiError } from "@/lib/api/crm-client";
 import type { CourseAccessKey, Role, TaskAccessKey, TaskVisibility } from "@/types";
 
 type Row =
@@ -58,7 +60,6 @@ export default function AccessSettingsPage() {
   const canEdit = canEditAccessMatrix(user?.roles?.length ? user.roles : user?.role);
   const [q, setQ] = useState("");
   const [mobileRole, setMobileRole] = useState<string>("owner");
-  const [toast, setToast] = useState("");
   const [deleteRoleId, setDeleteRoleId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newBase, setNewBase] = useState<MatrixRole>("marketing");
@@ -81,12 +82,6 @@ export default function AccessSettingsPage() {
       router.replace(homePathForRole(roles));
     }
   }, [user?.id, user?.role, router, revision]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const id = window.setTimeout(() => setToast(""), 1600);
-    return () => window.clearTimeout(id);
-  }, [toast]);
 
   const navLabel = (key: AccessNavKey) => {
     if (key === "access") return t.nav.access;
@@ -230,7 +225,7 @@ export default function AccessSettingsPage() {
     else if (row.kind === "tab") await setTab(role, row.key, next);
     else if (row.kind === "courseAction") await setCourseAction(role, row.key, next);
     else await setTaskAction(role, row.key, next);
-    setToast(t.access.saved);
+    notifySuccess(t.access.saved);
   }
 
   function askSetVis(role: string, visibility: TaskVisibility) {
@@ -248,7 +243,7 @@ export default function AccessSettingsPage() {
   async function setVis(role: string, visibility: TaskVisibility) {
     if (!canEdit) return;
     await setTaskVisibility(role, visibility);
-    setToast(t.access.saved);
+    notifySuccess(t.access.saved);
   }
 
   function rowHiddenEverywhere(
@@ -277,7 +272,7 @@ export default function AccessSettingsPage() {
       await createCustomRole({ name: newName.trim(), base: newBase });
       setNewName("");
       setCreating(false);
-      setToast(t.access.saved);
+      notifySuccess(t.access.saved);
     } finally {
       setBusy(false);
     }
@@ -293,9 +288,11 @@ export default function AccessSettingsPage() {
     try {
       await deleteCustomRole(id);
       if (mobileRole === id) setMobileRole("owner");
-      setToast(t.access.saved);
+      notifySuccess(t.access.saved);
     } catch (e) {
-      setToast(e instanceof Error ? e.message : t.common.fail);
+      if (!(e instanceof CrmApiError)) {
+        notifyError(e instanceof Error ? e.message : t.common.fail);
+      }
     } finally {
       setBusy(false);
     }
@@ -406,7 +403,7 @@ export default function AccessSettingsPage() {
                   confirmLabel: t.access.reset,
                   tone: "danger",
                 },
-                () => resetDefaults().then(() => setToast(t.access.resetDone)),
+                () => resetDefaults().then(() => notifySuccess(t.access.resetDone)),
               );
             }}
           >
@@ -610,11 +607,6 @@ export default function AccessSettingsPage() {
         />
       ) : null}
       {guard.dialog}
-      {toast ? (
-        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-[#111111] px-4 py-2 text-sm font-semibold text-white">
-          {toast}
-        </div>
-      ) : null}
     </div>
   );
 }

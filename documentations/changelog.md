@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-21
+
+- **Toast góc phải trên:** thành công (`notifySuccess`, ~3s) và lỗi API / thao tác (4xx · 5xx + Zalo · mạng, ~5s) cùng `SuccessPopup` dưới header, `z-[90]`. Confirm vẫn giữ lỗi trong popup. Validate field vẫn inline. `/settings/access` dùng cùng host.
+- **SKU Ngừng bán / Mở bán lại:** sau xác nhận thành công hiện toast góc phải (`Ngừng bán: {tên}` / `Mở bán lại: {tên}`).
+- **MA · SKU drawer `/subscriptions`:** chi tiết gói — header mã + loại + trạng thái, giá nổi, thẻ buổi / tháng / cọc / hạn kích hoạt, ghi chú riêng; form tạo/sửa nhóm Thông tin gói · Giá bán · Hạn. List vẫn tên · giá · trạng thái.
+- **Confirm trên drawer:** `CrmModalShell` `z-[70]` để popup xác nhận (Ngừng bán / Mở bán lại…) không bị drawer che; Esc chỉ đóng lớp trên cùng.
+
+## 2026-12-20
+
+- **MA · SKU trên `/subscriptions`:** catalog dạng bảng; **Thêm gói** / **Sửa** (`PATCH /skus/{id}`); mặc định chỉ gói đang bán, toggle hiện gói ngừng bán. Không tách route. Sửa SKU không đổi gói đã bán.
+- **MA · SKU list + drawer:** list chỉ tên · giá · trạng thái; bấm dòng mở drawer chi tiết; Sửa / Thêm gói / ngừng bán trong drawer.
+
 ## 2026-12-14
 
 - **Khóa · Kỳ hiện tại gọn:** ẩn buổi đã sinh / số buổi KH / kỳ trước·sau; Sắp·Đang·Đã·Hủy ghép 1 dòng badge.

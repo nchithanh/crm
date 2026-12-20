@@ -587,3 +587,44 @@ Dữ liệu `[DOLPHIN]` mới: role `[DOLPHIN] CTV Media` · staff `dolphin_uat_
 | Bấm **Đọc tất cả** | Badge biến mất (`aria-label="Thông báo"`), nút **Đọc tất cả** ẩn |
 
 Dữ liệu local còn lại trên `crm-madance`: 3 thông báo `[DOLPHIN]` (đều đã đọc).
+
+---
+
+## 18. Kết quả UAT browser local — 2026-12-21 · SKU list + drawer
+
+| Trường | Giá trị |
+| --- | --- |
+| **FE** | `http://localhost:3014/subscriptions` |
+| **BE** | `http://127.0.0.1:8080` · org `crm-madance` |
+| **Account** | `boss` (session sẵn) |
+| **Phạm vi** | List SKU, drawer chi tiết mới, tạo/sửa, snapshot bán, ngừng/mở bán, smoke hold |
+| **Ràng buộc** | Chỉ data tiền tố `[DOLPHIN]`; không sửa code trong lượt UAT |
+| **Tester** | Agent (browser) |
+
+### KQ
+
+| Bước | KQ | Ghi chú |
+| --- | --- | --- |
+| List mặc định | **PASS** | 3 gói đang bán: Course 8 `2.000.000đ`, Hold `500.000đ`, SUMMER DEAL `2.160.000đ`. Checkbox «Hiện gói ngừng bán» tắt. |
+| Drawer Course 8 | **PASS** | Header mã + **Gói học** + **Đang bán**; giá `2.000.000đ`; 8 buổi · 1 tháng · cọc `0đ` · hạn **Không giới hạn**. |
+| Drawer Hold | **PASS** | Badge **Gói bảo lưu**; giá `500.000đ`. |
+| Tạo course SKU | **PASS** | `[DOLPHIN] UAT SKU drawer` · 6 buổi · 2 tháng · `1.500.000đ` · cọc `200.000đ` · hạn 14 ngày · ghi chú. Nút tạo disable khi tên trống. Detail khớp, có khối ghi chú. |
+| Sửa SKU (trước bán) | **PASS** | Giá `1.600.000đ`, ghi chú mới. List + detail cập nhật. |
+| Bán gói HV1 | **PASS** | `[DOLPHIN] UAT HV1` + `[DOLPHIN] UAT Course` · `6/6` · `1.600.000đ` · **Chờ kích hoạt** · hạn `2027-01-04` (21/12 + 14 ngày). |
+| Sửa SKU sau bán | **PASS** | Catalog lên `1.700.000đ`; dòng đã bán vẫn `1.600.000đ` (snapshot). |
+| Tạo hold SKU | **PASS** | `[DOLPHIN] UAT SKU hold drawer` · `400.000đ` · drawer **Gói bảo lưu**. |
+| Ngừng bán | **PASS** | Gói biến khỏi list mặc định và dropdown bán; gói đã bán giữ **Chờ kích hoạt** `1.600.000đ`. Bật «Hiện gói ngừng bán» → badge **Ngừng bán**. Retest 2026-12-21 sau fix: popup xác nhận trên drawer, click chuột **Ngừng bán** thành công. |
+| Mở bán lại | **PASS** | List + dropdown bán hiện lại; drawer **Đang bán**. Retest: click chuột **Mở bán lại** thành công; Esc chỉ đóng popup, drawer giữ. |
+
+### Bug / quan sát
+
+| ID | Mức | Mô tả | Status |
+| --- | --- | --- | --- |
+| UAT-BUG-05 | Trung bình / UX | Từ drawer SKU, popup xác nhận **Ngừng bán** / **Mở bán lại** nằm dưới drawer (`z-50` cùng lớp, drawer render sau) — nút xác nhận bị che, click chuột không tới. Tạo/Lưu/Bán gói trong lượt này vẫn bấm được. | ✅ Đã sửa: modal `z-[70]`, Esc chỉ lớp trên cùng. Retest click chuột PASS. |
+
+### Dữ liệu `[DOLPHIN]` còn trên local sau UAT
+
+- SKU `[DOLPHIN] UAT SKU drawer` · đang bán · catalog `1.700.000đ`
+- SKU `[DOLPHIN] UAT SKU hold drawer` · đang bán · `400.000đ`
+- Subscription HV1 · UAT SKU drawer · `6/6` · `1.600.000đ` · **Chờ kích hoạt** đến `2027-01-04`
+- Không đụng SKU Course 8 / Hold / SUMMER DEAL và gói đã bán trước đó.

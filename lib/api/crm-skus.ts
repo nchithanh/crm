@@ -59,7 +59,7 @@ export async function fetchMaSkus(opts?: { includeInactive?: boolean }): Promise
   return (res.data ?? []).map(mapMaSku);
 }
 
-export async function apiCreateSku(input: {
+export type MaSkuWrite = {
   name: string;
   kind: MaSkuKind;
   sessions: number;
@@ -68,7 +68,9 @@ export async function apiCreateSku(input: {
   deposit: number;
   activationWindowDays?: number | null;
   note: string;
-}): Promise<MaSku> {
+};
+
+function skuWriteBody(input: MaSkuWrite, opts?: { clearEmptyWindow?: boolean }): Record<string, unknown> {
   const body: Record<string, unknown> = {
     name: input.name.trim(),
     kind: input.kind,
@@ -80,11 +82,24 @@ export async function apiCreateSku(input: {
   };
   if (input.activationWindowDays != null && input.activationWindowDays > 0) {
     body.activation_window_days = Math.trunc(input.activationWindowDays);
+  } else if (opts?.clearEmptyWindow) {
+    body.activation_window_days = null;
   }
+  return body;
+}
 
+export async function apiCreateSku(input: MaSkuWrite): Promise<MaSku> {
   const res = await crmFetch<{ data: ApiSku }>("/skus", {
     method: "POST",
-    body: JSON.stringify(body),
+    body: JSON.stringify(skuWriteBody(input)),
+  });
+  return mapMaSku(res.data);
+}
+
+export async function apiUpdateSku(id: string, input: MaSkuWrite): Promise<MaSku> {
+  const res = await crmFetch<{ data: ApiSku }>(`/skus/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(skuWriteBody(input, { clearEmptyWindow: true })),
   });
   return mapMaSku(res.data);
 }
