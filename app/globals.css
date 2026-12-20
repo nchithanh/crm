@@ -305,6 +305,11 @@ a { text-decoration: none; }
 .crm-drawer-backdrop.is-leaving { animation: crm-fade-out 200ms ease-in forwards; }
 .crm-modal-panel { animation: crm-modal-in 220ms ease-out; }
 .crm-modal-panel.is-leaving { animation: crm-modal-out 160ms ease-in forwards; }
+@keyframes crm-toast-in {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.crm-toast-panel { animation: crm-toast-in 180ms ease-out; }
 
 /* Command Palette — AI-style (subtle glow / sparkle) */
 @keyframes crm-cmd-glow {
@@ -692,6 +697,7 @@ a { text-decoration: none; }
   .crm-drawer-panel,
   .crm-drawer-backdrop,
   .crm-modal-panel,
+  .crm-toast-panel,
   .crm-tab-panel,
   .crm-cmd-neon,
   .crm-cmd-panel { animation: none; }

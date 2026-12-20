@@ -49,7 +49,7 @@ function throwCrmError(status: number, body: unknown): never {
 }
 
 export type CrmFetchInit = RequestInit & {
-  /** Không mở popup lỗi toàn app (vd. refresh nền). */
+  /** Không toast lỗi toàn app (vd. refresh nền). */
   silentError?: boolean;
 };
 

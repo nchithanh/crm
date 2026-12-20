@@ -5,12 +5,18 @@ import { cn } from "@/lib/utils";
 
 const LEAVE_MS = 200;
 
+type OverlayCloser = { close: () => void };
+
+/** Overlay đang mở — Esc chỉ đóng lớp trên cùng (confirm trên drawer). */
+const overlayStack: OverlayCloser[] = [];
+
 /** Close with leave animation — same timing as `.crm-drawer-*` / `.crm-modal-*`. */
 export function useOverlayClose(onClose: () => void, ms = LEAVE_MS) {
   const [leaving, setLeaving] = useState(false);
   const leavingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const closerRef = useRef<OverlayCloser>({ close: () => {} });
 
   function requestClose() {
     if (leavingRef.current) return;
@@ -19,12 +25,22 @@ export function useOverlayClose(onClose: () => void, ms = LEAVE_MS) {
     window.setTimeout(() => onCloseRef.current(), ms);
   }
 
+  closerRef.current.close = requestClose;
+
   useEffect(() => {
+    const closer = closerRef.current;
+    overlayStack.push(closer);
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") requestClose();
+      if (e.key !== "Escape") return;
+      if (overlayStack[overlayStack.length - 1] !== closer) return;
+      closer.close();
     }
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      const i = overlayStack.lastIndexOf(closer);
+      if (i >= 0) overlayStack.splice(i, 1);
+    };
   }, []);
 
   return { leaving, requestClose };
@@ -67,7 +83,7 @@ export function CrmDrawerShell({ leaving, onClose, children, closeLabel, panelCl
 export function CrmModalShell({ leaving, onClose, children, closeLabel, panelClassName }: ShellProps) {
   return (
     <div
-      className={cn("fixed inset-0 z-50 flex items-end justify-center p-4 sm:items-center", leaving && "pointer-events-none")}
+      className={cn("fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center", leaving && "pointer-events-none")}
       role="presentation"
     >
       <button
