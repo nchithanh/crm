@@ -4,7 +4,8 @@ Ma trận Boss: `/settings/access` → `PUT /crm/{org}/access`.
 
 - Nav keys: xem `lib/access.ts` / `lib/nav.ts` (`overview`, `schedule`, `shootSchedule`, `courses`, …).  
 - `hasNav(role, key)` khớp BE: boss luôn; map `items[key] !== false`; default theo role.  
-- Path MA whitelist: `isMaAllowedPath` trong `lib/access.ts` — gồm `/overview`, `/schedule`, tasks, catalog, finance, ops, shoot, staff (boss), access.  
+- Path MA whitelist: `isMaAllowedPath` trong `lib/access.ts` — gồm `/overview`, `/schedule`, tasks, catalog, finance, `/receipt` (nav `ledger` hoặc `collect`), ops (kể `/parking`), growth (`/promotion` `/follow-up` `/campaigns`), shoot, staff (boss), access. Public `/r` không login.  
+- Sửa quà sau nhận: `canEditReceivedGift` — boss luôn; khác theo `gifts.edit` (mặc định owner).  
 - `homePathForRole` MA: ưu tiên `/overview` nếu có nav.  
 - Teacher: ẩn PII HV trên UI khi API trả phone rỗng.
 

@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dolphin CRM</title>
+    <script>
+      (function () {
+        var path = location.pathname.replace(/\/+$/, "");
+        var m = path.match(/^(.*)\/r\/([A-Za-z0-9]+)$/);
+        if (m) {
+          location.replace(m[1] + "/r/?slug=" + encodeURIComponent(m[2]));
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <p>Không tìm thấy trang.</p>
+  </body>
+</html>

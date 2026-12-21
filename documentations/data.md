@@ -12,7 +12,8 @@
 | Courses / rooms / teachers / classes | `crm-courses` · `crm-rooms` · `crm-teachers` · `crm-classes` · `use-ma-catalog-data` (dùng bởi `/classes`, `/schedule`, `/overview`) |
 | Overview / schedule (MA) | Cùng catalog + `use-finance-data` + `use-ma-tasks-data` + `use-holds-data`; kéo lịch → `apiUpdateClass` |
 | Students / SKU / subscriptions | `crm-students` · `crm-skus` · `crm-subscriptions` |
-| Finance | `crm-finance` · `use-finance-data` |
+| CTA / lead / promotion / parking | `crm-growth` · public CTA `/crm/public/{orgCode}/cta/{slug}` (`NEXT_PUBLIC_CRM_ORG_CODE`, mặc định `crm-madance`) |
+| Finance | `crm-finance` · `use-finance-data` · phiếu A4 `/receipt` (`GET /payments/{id}`) |
 | Ops (attendance, holds, bookings) | `crm-operations` · `ma-operations-actions` |
 | Shoot | `crm-shoot-schedule` · `shoot-schedule-ops` |
 | Tasks / staff / access | xem `ma-tasks-api.md` · `ma-staff.md` · `ma-access.md` |

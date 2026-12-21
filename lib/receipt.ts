@@ -1,3 +1,13 @@
+import { isMaStudioMode } from "@/lib/access";
+import { fetchMaCourse } from "@/lib/api/crm-courses";
+import {
+  fetchMaInstallments,
+  fetchMaPayment,
+  fetchMaPayments,
+} from "@/lib/api/crm-finance";
+import { fetchMaStudentDetail } from "@/lib/api/crm-students";
+import { fetchMaSubscriptions } from "@/lib/api/crm-subscriptions";
+import { fetchMaBranches, fetchMaStaff } from "@/lib/api/crm-tasks";
 import { db } from "@/lib/db";
 import { vietnameseMoneyWords } from "@/lib/number-words";
 import type { Branch } from "@/types";
@@ -54,7 +64,96 @@ export function weekdayCodes(weekdays: number[]) {
     .join("");
 }
 
+async function buildMaReceipt(paymentId: string): Promise<ReceiptData | null> {
+  const payment = await fetchMaPayment(paymentId);
+  if (!payment) return null;
+
+  const [branches, allPayments, installments, subscriptions, staff] = await Promise.all([
+    fetchMaBranches().catch(() => []),
+    fetchMaPayments().catch(() => []),
+    fetchMaInstallments().catch(() => []),
+    fetchMaSubscriptions().catch(() => []),
+    fetchMaStaff().catch(() => []),
+  ]);
+
+  let studentName = payment.studentName;
+  let studentPhone = "";
+  if (payment.studentId) {
+    try {
+      const detail = await fetchMaStudentDetail(payment.studentId);
+      studentName = detail.student.name || studentName;
+      studentPhone = detail.student.phone || "";
+    } catch {
+      /* giữ tên trên phiếu thu */
+    }
+  }
+
+  const installment = installments.find((i) => i.id === payment.installmentId);
+  const subscriptionId = payment.subscriptionId || installment?.subscriptionId || "";
+  const subscription = subscriptions.find((s) => s.id === subscriptionId);
+  let course = null as Awaited<ReturnType<typeof fetchMaCourse>> | null;
+  if (subscription?.courseId) {
+    try {
+      course = await fetchMaCourse(subscription.courseId);
+    } catch {
+      course = null;
+    }
+  }
+
+  const subInstallments = subscriptionId
+    ? installments.filter((i) => i.subscriptionId === subscriptionId && i.status !== "void")
+    : installment
+      ? [installment]
+      : [];
+  const sorted = [...subInstallments].sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
+  const due = sorted.length ? sorted.reduce((s, i) => s + i.amount, 0) : payment.amount;
+  const subscriptionPayments = allPayments
+    .filter((p) => p.status !== "void" && subscriptionId && p.subscriptionId === subscriptionId)
+    .sort((a, b) => a.paidAt.localeCompare(b.paidAt) || Number(a.id) - Number(b.id));
+  const paid = subscriptionId
+    ? subscriptionPayments
+        .filter((p) => p.paidAt < payment.paidAt || (p.paidAt === payment.paidAt && Number(p.id) <= Number(payment.id)))
+        .reduce((s, p) => s + p.amount, 0)
+    : payment.amount;
+  const branchRows: Branch[] = branches.map((b) => ({
+    id: b.id,
+    name: b.name,
+    address: b.address,
+    lat: b.lat,
+    lng: b.lng,
+    checkInRadiusM: b.checkInRadiusM,
+  }));
+  const branch = branchRows.find((b) => b.id === payment.branchId) ?? branchRows.find((b) => b.id === course?.branchId);
+  const installmentIndex = payment.installmentId ? sorted.findIndex((i) => i.id === payment.installmentId) : -1;
+  const staffName = staff.find((u) => u.id === payment.collectedBy)?.name ?? "";
+
+  return {
+    receiptNo: payment.receiptNo || "—",
+    studioName: "Ma Dance Studio",
+    studioEmail: "",
+    studioAddress: branch?.address ?? "",
+    branches: branchRows,
+    day: payment.paidAt,
+    studentName,
+    studentPhone,
+    payForm: sorted.length <= 1 ? "Thanh toán trọn gói" : `Theo đợt (đợt ${Math.max(1, installmentIndex + 1)}/${sorted.length})`,
+    methodLabel: payment.method === "cash" ? "Tiền mặt" : "Chuyển khoản",
+    courseLabel: course ? `${course.name} - ${weekdayCodes(course.weekdays)} (${course.start} - ${course.end})` : "—",
+    branchLabel: branch?.name ?? "—",
+    planName: subscription?.sku?.name ?? installment?.title ?? payment.note ?? "—",
+    price: due,
+    due,
+    paid,
+    remaining: Math.max(0, due - paid),
+    amountInWords: vietnameseMoneyWords(payment.amount),
+    payerName: studentName,
+    staffName,
+    note: payment.note,
+  };
+}
+
 export async function buildReceipt(paymentId: string): Promise<ReceiptData | null> {
+  if (isMaStudioMode()) return buildMaReceipt(paymentId);
   const payment = await db.payments.get(paymentId);
   if (!payment) return null;
   const [settings, student, branches, allPayments] = await Promise.all([

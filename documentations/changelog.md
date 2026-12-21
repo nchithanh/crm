@@ -2,6 +2,9 @@
 
 ## 2026-12-21
 
+- **MA · Màu nhận biết:** `/follow-up` cột + badge giai đoạn; `/promotion` KPI point + chip loại ưu đãi; `/campaigns` chip kênh + NV/CTV + trạng thái; `/parking` KPI buổi còn (xanh / vàng / hồng). Semantic tách brand. Demo Dexie không đổi.
+- **MA · Phiếu thu A4:** `/receipt?id=` đọc API (`GET /payments/{id}` + installment / gói / HV / khóa / chi nhánh), số phiếu `PT-YYMM-XXXX`. Icon xuất trên `/collections`; nút xuất sau thu trên `/collect-fees`. Quyền mở phiếu: `ledger` hoặc `collect`. Demo Dexie không đổi. QR điểm danh vẫn demo-only.
+- **MA · Promotion / Lead / CTA / giữ xe:** `/campaigns` + CTV, landing public `/r/?slug=`, `/follow-up` pipeline + convert khi `won`, `/promotion` point + hiện vật + quà buổi, bán gói/mid-course quote, `/parking` trừ buổi, Boss cấp `gifts.edit`. Demo Dexie không đổi.
 - **Toast góc phải trên:** thành công (`notifySuccess`, ~3s) và lỗi API / thao tác (4xx · 5xx + Zalo · mạng, ~5s) cùng `SuccessPopup` dưới header, `z-[90]`. Confirm vẫn giữ lỗi trong popup. Validate field vẫn inline. `/settings/access` dùng cùng host.
 - **SKU Ngừng bán / Mở bán lại:** sau xác nhận thành công hiện toast góc phải (`Ngừng bán: {tên}` / `Mở bán lại: {tên}`).
 - **MA · SKU drawer `/subscriptions`:** chi tiết gói — header mã + loại + trạng thái, giá nổi, thẻ buổi / tháng / cọc / hạn kích hoạt, ghi chú riêng; form tạo/sửa nhóm Thông tin gói · Giá bán · Hạn. List vẫn tên · giá · trạng thái.

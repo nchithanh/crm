@@ -121,6 +121,7 @@ export const ACCESS_NAV_KEYS: AccessNavKey[] = [
   "attend",
   "attendQr",
   "holds",
+  "parking",
   "tasks",
   "bookings",
   "shootSchedule",
@@ -157,6 +158,7 @@ export const DEFAULT_NAV: Record<MatrixRole, Record<AccessNavKey, boolean>> = {
     attend: yes,
     attendQr: yes,
     holds: yes,
+    parking: yes,
     tasks: yes,
     bookings: yes,
     shootSchedule: no,
@@ -186,6 +188,7 @@ export const DEFAULT_NAV: Record<MatrixRole, Record<AccessNavKey, boolean>> = {
     attend: yes,
     attendQr: yes,
     holds: no,
+    parking: no,
     tasks: yes,
     bookings: no,
     shootSchedule: no,
@@ -216,6 +219,7 @@ export const DEFAULT_NAV: Record<MatrixRole, Record<AccessNavKey, boolean>> = {
     attend: no,
     attendQr: no,
     holds: no,
+    parking: no,
     tasks: yes,
     bookings: no,
     ai: yes,
@@ -244,6 +248,7 @@ export const DEFAULT_NAV: Record<MatrixRole, Record<AccessNavKey, boolean>> = {
     attend: no,
     attendQr: no,
     holds: no,
+    parking: no,
     tasks: yes,
     bookings: no,
     shootSchedule: no,
@@ -283,6 +288,7 @@ export function defaultRoleAccess(role: MatrixRole): RoleAccess {
     tabs: { ...defaultTabsFor(role) },
     tasks: defaultTaskAccess(role),
     courses: defaultCourseAccess(role),
+    gifts: { edit: role === "owner" },
   };
 }
 
@@ -307,5 +313,6 @@ export function mergeWithDefaults(
     tabs: { ...base.tabs, ...row.tabs },
     tasks: mergeTaskAccess(row.tasks, baseRole),
     courses: mergeCourseAccess(row.courses, baseRole),
+    gifts: { edit: row.gifts?.edit ?? baseRole === "owner" },
   };
 }

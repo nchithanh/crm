@@ -18,6 +18,10 @@ Khớp backend `context/crm.md`. FE không tự bịa quan hệ.
 | Installment / Payment | Công nợ / phiếu thu | finance APIs |
 | ShootSchedule | Lịch quay | `/shoot-schedules` |
 | Task | Tác vụ nội bộ | `/tasks` |
-| RoleAccess | Ma trận menu + task + courses.actions | `/access` |
+| RoleAccess | Ma trận menu + task + courses.actions + `gifts.edit` | `/access` |
+| Campaign / Collaborator | Link CTA + CTV (NV hoặc cộng tác viên) | `/campaigns` |
+| Lead | Pipeline studio; convert chỉ `won` | `/leads` |
+| Promotion / Gift / Point | Giảm lúc bán; quà theo sub; point + ân hạn | `/promotions` · `/gift-items` · `/point-settings` |
+| Parking | Trừ buổi giữ xe, không đụng điểm danh | `/parking` |
 
 Luật trừ buổi / bảo lưu / conflict phòng: **backend** `attendance.md` · `holds.md` · `room-bookings.md` · `classes.md`.

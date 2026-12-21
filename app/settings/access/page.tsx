@@ -38,7 +38,8 @@ type Row =
   | { kind: "tab"; key: TabKey; label: string }
   | { kind: "taskVisibility"; label: string }
   | { kind: "taskAction"; key: TaskAccessKey; label: string }
-  | { kind: "courseAction"; key: CourseAccessKey; label: string };
+  | { kind: "courseAction"; key: CourseAccessKey; label: string }
+  | { kind: "giftEdit"; label: string };
 
 export default function AccessSettingsPage() {
   const { lang, t } = useI18n();
@@ -52,6 +53,7 @@ export default function AccessSettingsPage() {
   const setTaskVisibility = useAccessStore((s) => s.setTaskVisibility);
   const setTaskAction = useAccessStore((s) => s.setTaskAction);
   const setCourseAction = useAccessStore((s) => s.setCourseAction);
+  const setGiftEdit = useAccessStore((s) => s.setGiftEdit);
   const resetDefaults = useAccessStore((s) => s.resetDefaults);
   const createCustomRole = useAccessStore((s) => s.createCustomRole);
   const deleteCustomRole = useAccessStore((s) => s.deleteCustomRole);
@@ -150,6 +152,8 @@ export default function AccessSettingsPage() {
     for (const key of COURSE_ACCESS_KEYS) {
       out.push({ kind: "courseAction", key, label: courseActionLabel(key) });
     }
+    out.push({ kind: "group", id: "gifts", label: t.access.sectionGifts });
+    out.push({ kind: "giftEdit", label: t.access.giftEdit });
 
     out.push({ kind: "group", id: "menu", label: t.access.sectionMenu });
     const pushNavGroup = (title: string, keys: AccessNavKey[]) => {
@@ -183,13 +187,14 @@ export default function AccessSettingsPage() {
     });
   }, [rows, q]);
 
-  function isOn(role: Role, row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>) {
+  function isOn(role: Role, row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" | "giftEdit" }>) {
     if (role === "boss") return true;
     const pack = byRole[role];
     if (!pack) return true;
     if (row.kind === "nav") return pack.items[row.key] !== false;
     if (row.kind === "tab") return pack.tabs[row.key] !== false;
     if (row.kind === "courseAction") return pack.courses?.actions[row.key] !== false;
+    if (row.kind === "giftEdit") return Boolean(pack.gifts?.edit);
     return pack.tasks?.actions[row.key] !== false;
   }
 
@@ -201,7 +206,7 @@ export default function AccessSettingsPage() {
   /** Đổi quyền ô ma trận: hỏi xác nhận trước khi lưu. */
   function askToggle(
     role: string,
-    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
+    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" | "giftEdit" }>,
   ) {
     if (!canEdit) return;
     const next = !isOn(role, row);
@@ -217,13 +222,14 @@ export default function AccessSettingsPage() {
 
   async function toggle(
     role: string,
-    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
+    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" | "giftEdit" }>,
   ) {
     if (!canEdit) return;
     const next = !isOn(role, row);
     if (row.kind === "nav") await setNav(role, row.key, next);
     else if (row.kind === "tab") await setTab(role, row.key, next);
     else if (row.kind === "courseAction") await setCourseAction(role, row.key, next);
+    else if (row.kind === "giftEdit") await setGiftEdit(role, next);
     else await setTaskAction(role, row.key, next);
     notifySuccess(t.access.saved);
   }
@@ -247,7 +253,7 @@ export default function AccessSettingsPage() {
   }
 
   function rowHiddenEverywhere(
-    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>,
+    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" | "giftEdit" }>,
   ) {
     return editableRoles.every((role) => !isOn(role, row));
   }
@@ -304,7 +310,7 @@ export default function AccessSettingsPage() {
     locked,
   }: {
     role: Role;
-    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" }>;
+    row: Extract<Row, { kind: "nav" | "tab" | "taskAction" | "courseAction" | "giftEdit" }>;
     locked?: boolean;
   }) => {
     const on = isOn(role, row);
@@ -508,7 +514,7 @@ export default function AccessSettingsPage() {
           }
           return (
             <div
-              key={`${row.kind}-${row.key}`}
+              key={`${row.kind}-${"key" in row ? row.key : "gift"}`}
               className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-white px-3 py-2.5"
             >
               <div className="min-w-0">
@@ -569,7 +575,7 @@ export default function AccessSettingsPage() {
                 );
               }
               return (
-                <tr key={`${row.kind}-${row.key}`} className="border-b border-slate-100">
+                <tr key={`${row.kind}-${"key" in row ? row.key : "gift"}`} className="border-b border-slate-100">
                   <td className="px-2 py-2.5">
                     <span className="font-medium text-[var(--foreground)]">{row.label}</span>
                     {rowHiddenEverywhere(row) ? (

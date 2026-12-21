@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, Search } from "lucide-react";
+import { CheckCircle2, FileText, Search } from "lucide-react";
 import { useConfirmAction } from "@/components/confirm-action";
 import { Badge, Button, Card, inputClass } from "@/components/ui";
 import { canCollect, canSeeMoney } from "@/lib/access";
@@ -174,6 +174,14 @@ export function MaCollectFeesView() {
                 <strong>{formatVnd(receipt.amount)}</strong> · Phương thức:{" "}
                 <strong>{METHOD_LABELS[receipt.method]}</strong>
               </p>
+              <Button
+                type="button"
+                className="mt-3"
+                onClick={() => window.open(`/receipt?id=${receipt.id}`, "_blank", "noopener,noreferrer")}
+              >
+                <FileText size={16} />
+                Xuất phiếu
+              </Button>
             </div>
           </div>
         </Card>

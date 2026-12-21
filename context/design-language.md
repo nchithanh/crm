@@ -19,6 +19,7 @@ SoT visual FE. Brand **một màu** `#5d5cc4` mọi lĩnh vực.
 - Nút primary: bóng brand (`.crm-btn-elev`).  
 - Icon tile: nền `--brand-50`, icon `--brand-600` (`.crm-icon-tile`).  
 - Badge: pill. Semantic (success/warning/danger) tách brand.
+- MA tuyển sinh / giữ xe: cột pipeline, chip loại ưu đãi, chip kênh CTA, KPI buổi còn dùng nền semantic (sky / slate / amber / green / rose). Brand tím chỉ CTA / nav active. Lead **Mất** = danger (hồng).
 
 ## Shell
 

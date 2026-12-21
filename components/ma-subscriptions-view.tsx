@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MaQuoteSummary, MaSellPromoFields } from "@/components/ma-sell-promo-fields";
+import type { MaQuote } from "@/lib/api/crm-growth";
 import { Package, PauseCircle, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useConfirmAction } from "@/components/confirm-action";
@@ -737,14 +739,25 @@ function SellForm({
   const [day, setDay] = useState(() => localDayKey());
   const [discount, setDiscount] = useState("");
   const [promoName, setPromoName] = useState("");
+  const [promotionId, setPromotionId] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [points, setPoints] = useState("");
+  const [quote, setQuote] = useState<MaQuote | null>(null);
+  const [quoteError, setQuoteError] = useState("");
   const [note, setNote] = useState("");
   const [localError, setLocalError] = useState("");
   const confirm = useConfirmAction();
+  const onQuote = useCallback((next: MaQuote | null, err: string) => {
+    setQuote(next);
+    setQuoteError(err);
+  }, []);
 
   const sku = skus.find((s) => s.id === skuId);
   const discountNum = Math.max(0, Math.trunc(Number(discount) || 0));
   const listPrice = sku?.price ?? 0;
-  const payable = Math.max(0, listPrice - discountNum);
+  const payable = quote ? quote.payable : Math.max(0, listPrice - discountNum);
+  const pointsNum = Math.max(0, Math.trunc(Number(points) || 0));
+  const codes = promoCode.trim() ? [promoCode.trim().toUpperCase()] : [];
 
   return (
     <Card className="mt-3 p-4">
@@ -757,10 +770,11 @@ function SellForm({
           if (!sku) return setLocalError(m.needSku);
           if (!studentName.trim()) return setLocalError(m.needName);
           if (sku.kind === "course" && !courseId) return setLocalError(m.needCourse);
+          if (quoteError) return setLocalError(quoteError);
           confirm.ask(
             {
               title: "Bán gói cho học viên?",
-              message: `${studentName.trim()} · ${sku.name} · thanh toán ${formatVnd(payable)}${discountNum ? ` (đã giảm ${formatVnd(discountNum)})` : ""}. Gói sẽ được ghi vào hồ sơ học viên.`,
+              message: `${studentName.trim()} · ${sku.name} · thanh toán ${formatVnd(payable)}${quote?.discount || discountNum ? ` (đã giảm ${formatVnd(quote?.discount ?? discountNum)})` : ""}. Gói sẽ được ghi vào hồ sơ học viên.`,
               confirmLabel: m.sell,
             },
             async () => {
@@ -772,14 +786,21 @@ function SellForm({
                   studentId: studentId || undefined,
                   studentName,
                   day,
-                  discountAmount: discountNum,
-                  promotionName: promoName,
+                  discountAmount: quote ? 0 : discountNum,
+                  promotionName: quote?.promotionName || promoName,
+                  promotionId: promotionId || undefined,
+                  codes,
+                  pointsToSpend: pointsNum || undefined,
                   note,
                 });
                 setStudentId("");
                 setStudentName("");
                 setDiscount("");
                 setPromoName("");
+                setPromotionId("");
+                setPromoCode("");
+                setPoints("");
+                setQuote(null);
                 setNote("");
                 const suffix =
                   created.status === "pending" ? ` · ${m.sellPendingNote}` : "";
@@ -829,12 +850,25 @@ function SellForm({
             <input className={inputClass} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
           </Field>
         </div>
+        <MaSellPromoFields
+          studentId={studentId}
+          courseId={courseId}
+          listPrice={listPrice}
+          promotionId={promotionId}
+          code={promoCode}
+          points={points}
+          onPromotionId={setPromotionId}
+          onCode={setPromoCode}
+          onPoints={setPoints}
+          onQuote={onQuote}
+        />
+        <MaQuoteSummary quote={quote} error={quoteError} />
         <div className="grid gap-3 md:grid-cols-4 md:items-end">
           <Field label={m.discount}>
-            <input className={inputClass} type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
+            <input className={inputClass} type="number" min={0} value={discount} disabled={Boolean(promotionId) || pointsNum > 0} onChange={(e) => setDiscount(e.target.value)} />
           </Field>
           <Field label={m.promoName}>
-            <input className={inputClass} value={promoName} onChange={(e) => setPromoName(e.target.value)} />
+            <input className={inputClass} value={promoName} disabled={Boolean(promotionId)} onChange={(e) => setPromoName(e.target.value)} />
           </Field>
           <Field label={t.money.note}>
             <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />

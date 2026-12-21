@@ -50,6 +50,7 @@ export type NavItemKey =
   | "attend"
   | "attendQr"
   | "holds"
+  | "parking"
   | "tasks"
   | "bookings"
   | "shootSchedule"
@@ -106,6 +107,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/attendance", key: "attend", icon: Receipt },
       { href: "/qr-attendance", key: "attendQr", icon: QrCode },
       { href: "/holds", key: "holds", icon: PauseCircle },
+      { href: "/parking", key: "parking", icon: PauseCircle },
       { href: "/tasks", key: "tasks", icon: ListTodo },
       { href: "/room-bookings", key: "bookings", icon: DoorOpen },
       { href: "/shoot-schedule", key: "shootSchedule", icon: Clapperboard },

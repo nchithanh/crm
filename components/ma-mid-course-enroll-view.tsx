@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MaQuoteSummary, MaSellPromoFields } from "@/components/ma-sell-promo-fields";
+import type { MaQuote } from "@/lib/api/crm-growth";
 import { Badge, Button, Card, Field, inputClass } from "@/components/ui";
 import { useConfirmAction } from "@/components/confirm-action";
 import { canSellSubscription } from "@/lib/access";
@@ -45,7 +47,16 @@ export function MaMidCourseEnrollView() {
   const [skuId, setSkuId] = useState("");
   const [discount, setDiscount] = useState("");
   const [promoName, setPromoName] = useState("");
+  const [promotionId, setPromotionId] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [points, setPoints] = useState("");
+  const [quote, setQuote] = useState<MaQuote | null>(null);
+  const [quoteError, setQuoteError] = useState("");
   const [note, setNote] = useState("");
+  const onQuote = useCallback((next: MaQuote | null, err: string) => {
+    setQuote(next);
+    setQuoteError(err);
+  }, []);
   const [busy, setBusy] = useState(false);
   const confirm = useConfirmAction();
   const [error, setError] = useState("");
@@ -84,7 +95,9 @@ export function MaMidCourseEnrollView() {
   const sku = skus.find((s) => s.id === skuId);
   const listPrice = sku?.price ?? 0;
   const discountNum = Math.max(0, Math.trunc(Number(discount) || 0));
-  const payable = Math.max(0, listPrice - discountNum);
+  const payable = quote ? quote.payable : Math.max(0, listPrice - discountNum);
+  const pointsNum = Math.max(0, Math.trunc(Number(points) || 0));
+  const codes = promoCode.trim() ? [promoCode.trim().toUpperCase()] : [];
 
   return (
     <div>
@@ -208,14 +221,31 @@ export function MaMidCourseEnrollView() {
                 </select>
               </Field>
               <Field label="Giảm giá (VNĐ)">
-                <input className={inputClass} type="number" min={0} value={discount} onChange={(e) => setDiscount(e.target.value)} />
+                <input className={inputClass} type="number" min={0} value={discount} disabled={Boolean(promotionId) || pointsNum > 0} onChange={(e) => setDiscount(e.target.value)} />
               </Field>
               <Field label="Tên khuyến mãi">
-                <input className={inputClass} value={promoName} onChange={(e) => setPromoName(e.target.value)} />
+                <input className={inputClass} value={promoName} disabled={Boolean(promotionId)} onChange={(e) => setPromoName(e.target.value)} />
               </Field>
               <Field label="Ghi chú">
                 <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} />
               </Field>
+            </div>
+            <div className="mt-3">
+              <MaSellPromoFields
+                studentId={studentId}
+                courseId={courseId}
+                listPrice={listPrice}
+                promotionId={promotionId}
+                code={promoCode}
+                points={points}
+                onPromotionId={setPromotionId}
+                onCode={setPromoCode}
+                onPoints={setPoints}
+                onQuote={onQuote}
+              />
+              <div className="mt-2">
+                <MaQuoteSummary quote={quote} error={quoteError} />
+              </div>
             </div>
 
             {picked && sku ? (
@@ -228,6 +258,12 @@ export function MaMidCourseEnrollView() {
                 <dd className="text-right tabular-nums">{formatVnd(listPrice)}</dd>
                 <dt className="font-semibold">Thành tiền</dt>
                 <dd className="text-right text-base font-bold text-[var(--brand-600)] tabular-nums">{formatVnd(payable)}</dd>
+                {quote ? (
+                  <>
+                    <dt className="text-slate-500">Giảm (promotion / point)</dt>
+                    <dd className="text-right tabular-nums">{formatVnd(quote.discount)}</dd>
+                  </>
+                ) : null}
                 {picked.granted < sku.sessions ? (
                   <p className="col-span-2 mt-1 text-xs text-slate-500">
                     Kỳ này {picked.granted}/{sku.sessions} buổi — phần còn lại học tiếp kỳ sau (carry).
@@ -239,7 +275,7 @@ export function MaMidCourseEnrollView() {
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <Button
                 type="button"
-                disabled={busy || !studentId || !courseId || !skuId}
+                disabled={busy || !studentId || !courseId || !skuId || Boolean(quoteError)}
                 onClick={() => {
                   const who = students.find((st) => st.id === studentId)?.name ?? "";
                   confirm.ask(
@@ -258,8 +294,11 @@ export function MaMidCourseEnrollView() {
                           courseId,
                           skuId,
                           termId: program?.currentTermId ?? undefined,
-                          discountAmount: discountNum,
-                          promotionName: promoName,
+                          discountAmount: quote ? 0 : discountNum,
+                          promotionName: quote?.promotionName || promoName,
+                          promotionId: promotionId || undefined,
+                          codes,
+                          pointsToSpend: pointsNum || undefined,
                           note,
                         });
                         const pendingNote =
@@ -271,6 +310,10 @@ export function MaMidCourseEnrollView() {
                         notifySuccess(doneText);
                         setDiscount("");
                         setPromoName("");
+                        setPromotionId("");
+                        setPromoCode("");
+                        setPoints("");
+                        setQuote(null);
                         setNote("");
                       } finally {
                         setBusy(false);

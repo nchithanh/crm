@@ -23,6 +23,7 @@ export type MaPayment = {
   id: string;
   receiptNo: string;
   installmentId: string;
+  subscriptionId: string;
   studentId: string;
   studentName: string;
   branchId: string;
@@ -80,6 +81,7 @@ type ApiPayment = {
   id: number;
   receipt_no: string;
   installment_id: number;
+  subscription_id?: number;
   student_id: number;
   student_name: string;
   branch_id: number;
@@ -164,6 +166,7 @@ function mapPayment(r: ApiPayment): MaPayment {
     id: String(r.id),
     receiptNo: r.receipt_no || "",
     installmentId: r.installment_id > 0 ? String(r.installment_id) : "",
+    subscriptionId: r.subscription_id && r.subscription_id > 0 ? String(r.subscription_id) : "",
     studentId: r.student_id > 0 ? String(r.student_id) : "",
     studentName: r.student_name || "",
     branchId: r.branch_id > 0 ? String(r.branch_id) : "",
@@ -274,6 +277,15 @@ export async function fetchMaPayments(opts?: {
     })}`,
   );
   return (res.data ?? []).map(mapPayment);
+}
+
+export async function fetchMaPayment(id: string): Promise<MaPayment | null> {
+  try {
+    const res = await crmFetch<{ data: ApiPayment }>(`/payments/${id}`, { silentError: true });
+    return res.data ? mapPayment(res.data) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function apiRecordPayment(input: {
