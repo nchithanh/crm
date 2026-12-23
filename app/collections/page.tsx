@@ -111,11 +111,9 @@ export default function FinanceLedgerPage() {
                   <td className="px-3 py-3">{p.method === "cash" ? t.common.cash : t.common.transfer}</td>
                   <td className="px-3 py-3 text-slate-500">{p.note}</td>
                   <td className="px-3 py-3 text-right">
-                    {!ma ? (
-                      <Link href={`/receipt?id=${p.id}`} target="_blank" aria-label={t.money.exportReceipt} className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--brand-50)] hover:text-[var(--brand-600)]">
-                        <FileText size={16} />
-                      </Link>
-                    ) : null}
+                    <Link href={`/receipt?id=${p.id}`} target="_blank" aria-label={t.money.exportReceipt} className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[var(--muted)] transition hover:bg-[var(--brand-50)] hover:text-[var(--brand-600)]">
+                      <FileText size={16} />
+                    </Link>
                   </td>
                 </tr>
               ))

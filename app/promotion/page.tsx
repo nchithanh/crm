@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, inputClass } from "@/components/ui";
-import { canManagePromotions } from "@/lib/access";
+import { canManagePromotions, isMaStudioMode } from "@/lib/access";
 import { savePromotion } from "@/lib/actions";
 import { useConfirmAction } from "@/components/confirm-action";
 import { db } from "@/lib/db";
@@ -12,6 +12,7 @@ import { asPromotion, benefitText, promotionPhase, type PromotionPhase } from "@
 import { cn, formatVnd, localDayKey, weekdayShort } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { Promotion, PromotionBenefit, PromotionCodeMode } from "@/types";
+import { MaPromotionView } from "@/components/ma-promotion-view";
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
 
@@ -80,6 +81,11 @@ function draftFrom(row: Promotion): Draft {
 }
 
 export default function PromotionsPage() {
+  if (isMaStudioMode()) return <MaPromotionView />;
+  return <PromotionsDemoPage />;
+}
+
+function PromotionsDemoPage() {
   const { lang, t } = useI18n();
   const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const manage = canManagePromotions(role);

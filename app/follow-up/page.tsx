@@ -6,7 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Badge, Button, Field, inputClass, inputClassInline } from "@/components/ui";
 import { addLead, addLeadTouch, assignLeads, convertLead, moveLead, savePromotion, setLeadReminder } from "@/lib/actions";
 import { useConfirmAction } from "@/components/confirm-action";
-import { canManagePromotions, canSeeContact } from "@/lib/access";
+import { canManagePromotions, canSeeContact, isMaStudioMode } from "@/lib/access";
 import { db } from "@/lib/db";
 import { fill } from "@/lib/copy";
 import { useI18n } from "@/lib/i18n";
@@ -18,6 +18,7 @@ import { dayFromOffset, localDayKey, zaloHref } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import { useStudioBranch } from "@/stores/branch-store";
 import type { Lead, LeadStage, Student } from "@/types";
+import { MaFollowUpView } from "@/components/ma-follow-up-view";
 import { notifySuccess } from "@/stores/success-popup-store";
 
 function zaloSample(studio: string, template: string) {
@@ -34,6 +35,11 @@ function isCold(lead: Lead) {
 }
 
 export default function LeadsPage() {
+  if (isMaStudioMode()) return <MaFollowUpView />;
+  return <LeadsDemoPage />;
+}
+
+function LeadsDemoPage() {
   const { lang, t } = useI18n();
   const stages = leadStages(lang);
   const leads = useLiveQuery(() => db.leads.toArray(), []) ?? [];

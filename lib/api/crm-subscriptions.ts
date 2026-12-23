@@ -97,6 +97,9 @@ export async function apiCreateSubscription(input: {
   note: string;
   termId?: string;
   pending?: boolean;
+  promotionId?: string;
+  codes?: string[];
+  pointsToSpend?: number;
 }): Promise<MaSubscription> {
   const body: Record<string, unknown> = {
     sku_id: Number(input.skuId),
@@ -108,6 +111,9 @@ export async function apiCreateSubscription(input: {
     promotion_name: input.promotionName.trim() || null,
     note: input.note.trim() || null,
   };
+  if (input.promotionId) body.promotion_id = Number(input.promotionId);
+  if (input.codes?.length) body.codes = input.codes;
+  if (input.pointsToSpend) body.points_to_spend = input.pointsToSpend;
   if (input.termId) body.term_id = Number(input.termId);
   if (input.pending !== undefined) body.pending = input.pending;
 
@@ -139,6 +145,9 @@ export async function apiEnrollMidCourse(input: {
   discountAmount?: number;
   promotionName?: string;
   note?: string;
+  promotionId?: string;
+  codes?: string[];
+  pointsToSpend?: number;
 }): Promise<{
   subscription: MaSubscription;
   joinFromIndex: number;
@@ -154,6 +163,9 @@ export async function apiEnrollMidCourse(input: {
     promotion_name: input.promotionName?.trim() || null,
     note: input.note?.trim() || null,
   };
+  if (input.promotionId) body.promotion_id = Number(input.promotionId);
+  if (input.codes?.length) body.codes = input.codes;
+  if (input.pointsToSpend) body.points_to_spend = input.pointsToSpend;
   if (input.termId) body.term_id = Number(input.termId);
 
   const res = await crmFetch<{

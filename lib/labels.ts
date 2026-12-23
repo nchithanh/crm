@@ -19,7 +19,7 @@ export function leadStageLabel(stage: LeadStage, lang: Lang) {
 /** Stage phễu — semantic, không brand. */
 export function leadStageTone(stage: LeadStage): "ok" | "warn" | "danger" | "neutral" | "info" {
   if (stage === "won") return "ok";
-  if (stage === "lost") return "neutral";
+  if (stage === "lost") return "danger";
   if (stage === "trial") return "warn";
   if (stage === "new") return "info";
   return "neutral"; // contacted

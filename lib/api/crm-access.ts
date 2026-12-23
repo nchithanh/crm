@@ -32,6 +32,7 @@ export async function putMaAccessMatrix(rows: RoleAccess[]): Promise<MaAccessPay
         tabs: row.tabs,
         tasks: row.tasks,
         courses: row.courses,
+        gifts: row.gifts,
       })),
     }),
   });

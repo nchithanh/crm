@@ -46,6 +46,7 @@ type AccessState = {
   setTaskVisibility: (role: string, visibility: TaskVisibility) => Promise<void>;
   setTaskAction: (role: string, key: TaskAccessKey, on: boolean) => Promise<void>;
   setCourseAction: (role: string, key: CourseAccessKey, on: boolean) => Promise<void>;
+  setGiftEdit: (role: string, on: boolean) => Promise<void>;
   resetDefaults: () => Promise<void>;
   createCustomRole: (input: { name: string; base: MatrixRole; id?: string }) => Promise<void>;
   renameCustomRole: (id: string, name: string) => Promise<void>;
@@ -255,6 +256,21 @@ export const useAccessStore = create<AccessState>((set, get) => ({
       actions: { ...(current.tasks as TaskAccess).actions, [key]: on },
     };
     const next: RoleAccess = { ...current, tasks };
+    const byRole = { ...get().byRole, [role]: next };
+    if (isMaMode()) {
+      const saved = await persistMa(byRole, get().customRoles);
+      set({ byRole: saved.map, customRoles: saved.custom, revision: get().revision + 1 });
+      return;
+    }
+    await db.roleAccess.put(next);
+    set({ byRole, revision: get().revision + 1 });
+  },
+
+  setGiftEdit: async (role, on) => {
+    const base = get().baseOf(role);
+    if (!base) return;
+    const current = mergeWithDefaults(get().byRole[role], base, role);
+    const next: RoleAccess = { ...current, gifts: { edit: on } };
     const byRole = { ...get().byRole, [role]: next };
     if (isMaMode()) {
       const saved = await persistMa(byRole, get().customRoles);

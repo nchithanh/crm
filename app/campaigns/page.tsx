@@ -6,7 +6,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { Copy, Facebook, Instagram, Link2, Music2, Pause, Play, Radio } from "lucide-react";
 import { Badge, Button, Field, inputClass } from "@/components/ui";
 import { CrmDrawerShell, useOverlayClose } from "@/components/crm-overlay";
-import { canManagePromotions } from "@/lib/access";
+import { canManagePromotions, isMaStudioMode } from "@/lib/access";
 import { createSocialPost, setSocialPostStatus } from "@/lib/actions";
 import { useConfirmAction } from "@/components/confirm-action";
 import { fill } from "@/lib/copy";
@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/stores/auth-store";
 import type { SocialChannel, SocialPost } from "@/types";
+import { MaCampaignsView } from "@/components/ma-campaigns-view";
 
 function channelTone(channel: SocialChannel): string {
   switch (channel) {
@@ -54,6 +55,11 @@ function ChannelIcon({ channel }: { channel: SocialChannel }) {
 }
 
 export default function CampaignsPage() {
+  if (isMaStudioMode()) return <MaCampaignsView />;
+  return <CampaignsDemoPage />;
+}
+
+function CampaignsDemoPage() {
   const { lang, t } = useI18n();
   const role = useAuthStore((s) => (s.user?.roles?.length ? s.user.roles : s.user?.role));
   const manage = canManagePromotions(role);

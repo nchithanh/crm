@@ -46,6 +46,8 @@ export type RoleAccess = {
   tasks?: TaskAccess;
   /** Quyền write khóa / generate — thiếu → merge mặc định. */
   courses?: CourseAccess;
+  /** Sửa quà sau khi học viên đã nhận. */
+  gifts?: { edit: boolean };
 };
 
 export type LeadStage = "new" | "contacted" | "trial" | "won" | "lost";

@@ -130,6 +130,13 @@ export function isMaAllowedPath(pathname: string, role?: Role | Role[]) {
   if (isMaMidEnrollPath(pathname)) {
     return hasBoss || hasNavAny(roles, "midEnroll");
   }
+  if (isMaGrowthPath(pathname)) {
+    const key = isMaGrowthPath(pathname);
+    return Boolean(key) && (hasBoss || hasNavAny(roles, key as AccessNavKey));
+  }
+  if (normalizePath(pathname) === "/receipt") {
+    return hasBoss || hasNavAny(roles, "ledger") || hasNavAny(roles, "collect");
+  }
   const financeKey = isMaFinancePath(pathname);
   if (financeKey) {
     return hasBoss || hasNavAny(roles, financeKey);
@@ -146,7 +153,16 @@ function isMaOpsPath(pathname: string): AccessNavKey | null {
   const path = normalizePath(pathname);
   if (path === "/attendance" || path.startsWith("/attendance/") || path === "/diem-danh") return "attend";
   if (path === "/holds" || path.startsWith("/holds/") || path === "/bao-luu") return "holds";
+  if (path === "/parking" || path.startsWith("/parking/")) return "parking";
   if (path === "/room-bookings" || path.startsWith("/room-bookings/") || path === "/dat-phong") return "bookings";
+  return null;
+}
+
+function isMaGrowthPath(pathname: string): AccessNavKey | null {
+  const path = normalizePath(pathname);
+  if (path === "/promotion" || path.startsWith("/promotion/")) return "promotion";
+  if (path === "/follow-up" || path.startsWith("/follow-up/") || path === "/cham-soc") return "care";
+  if (path === "/campaigns" || path.startsWith("/campaigns/")) return "campaigns";
   return null;
 }
 
@@ -352,6 +368,13 @@ export function canManagePromotions(role: RoleArg) {
   return baseIn(role, ["boss", "owner", "marketing"]);
 }
 
+/** Sửa quà sau khi nhận — Boss luôn; role khác theo ma trận `gifts.edit`. */
+export function canEditReceivedGift(role: RoleArg) {
+  const roles = asRoles(role);
+  if (roles.includes("boss")) return true;
+  return roles.some((r) => Boolean(useAccessStore.getState().byRole[r]?.gifts?.edit));
+}
+
 export function canEditAccessMatrix(role: RoleArg) {
   const roles = asRoles(role);
   if (roles.includes("boss")) return true;
@@ -382,6 +405,7 @@ export function pathToNavKey(pathname: string): AccessNavKey | null {
   if (path === "/attendance" || path.startsWith("/attendance/") || path === "/diem-danh") return "attend";
   if (path === "/qr-attendance" || path.startsWith("/qr-attendance/") || path === "/diem-danh-qr") return "attendQr";
   if (path === "/holds" || path.startsWith("/holds/") || path === "/bao-luu") return "holds";
+  if (path === "/parking" || path.startsWith("/parking/")) return "parking";
   if (path === "/tasks" || path.startsWith("/tasks/") || path === "/tac-vu") return "tasks";
   if (path === "/room-bookings" || path.startsWith("/room-bookings/") || path === "/dat-phong") return "bookings";
   if (path === "/shoot-schedule" || path.startsWith("/shoot-schedule/")) return "shootSchedule";

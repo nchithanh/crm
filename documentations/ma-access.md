@@ -28,3 +28,4 @@ SoT BE: `products/saas/backend/context/crm/access.md` (+ enforce `tasks.md`).
 - Nav `courses` = path/list.
 - Write: FE `canCourseAction` + UI khối **Khóa học (thao tác)** trên `/settings/access`; BE `hasCourseAction`.
 - Shape: `courses.actions` = `create` · `edit` · `generate` · `activate` · `delete` (Boss luôn full; mặc định owner/reception bật). SoT BE: `context/crm/access.md`.
+- Quà: `gifts.edit` trên cùng PUT `/access`. Boss cấp trên `/settings/access`. Mặc định owner bật.

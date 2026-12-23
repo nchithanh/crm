@@ -33,12 +33,14 @@ export function makeLinkSlug(): string {
 }
 
 export function publicJoinPath(slug: string): string {
-  return `/r/${slug}`;
+  return `/r/?slug=${encodeURIComponent(slug)}`;
 }
 
 export function publicJoinUrl(slug: string): string {
-  if (typeof window === "undefined") return publicJoinPath(slug);
-  return `${window.location.origin}${publicJoinPath(slug)}`;
+  const base = (process.env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/+$/, "");
+  const path = `${base}${publicJoinPath(slug)}`;
+  if (typeof window === "undefined") return path;
+  return `${window.location.origin}${path}`;
 }
 
 export function conversionRate(clicks: number, leads: number): string {
